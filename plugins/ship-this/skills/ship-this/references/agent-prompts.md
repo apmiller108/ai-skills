@@ -2,14 +2,16 @@
 
 Fill in the `<…>` placeholders. `<repo>` is the output of `git rev-parse --show-toplevel`.
 Config values (`<lint>`, `<test>`, `<test_paths>`, `<base>`, `<ui.*>`, `<manual_test.*>`)
-come from `.claude/openspec-ship.yaml`. `<rules>` is that file's `rules` block, verbatim;
+come from `.claude/ship-this.yaml`. `<rules>` is that file's `rules` block, verbatim;
 leave the "Project rules" line out if it has none. `<safety>` is its `safety` block,
 verbatim, even when that is `none`. A line marked `<if …>` is included only
 when the condition holds. `<impeccable-dir>` and `<vp-dir>` are the absolute paths
 recorded in the state file; `<hr-dir>` is in SKILL.md section 0. `<out>` is the orchestrator's own scratch folder (SKILL.md
 section 0), and `<agent-dir>` is the agent's (see "Shared blocks"). `<git-dir>` is the
-output of `git rev-parse --absolute-git-dir`. `<change-dir>` is `openspec/changes/<change>`,
-or after step 7's archive `openspec/changes/archive/<dated name>`.
+output of `git rev-parse --absolute-git-dir`. `<plan-docs>`, `<decisions-doc>`, `<tasks>`,
+`<doc-exclude>` and `<plan-kind>` come from the framework adapter (`<adapter>`, SKILL.md
+section 0), as do the `<implement>` and `<artifact-rules>` blocks, and so does
+`<change-dir>` when the adapter has one.
 
 Every prompt ends with a report format and a word cap. The cap is what keeps the
 orchestrator's context small, so keep it in.
@@ -38,9 +40,10 @@ orchestrator's context small, so keep it in.
 ## Shared blocks
 
 Subagents don't see this file. Before spawning one, replace the lines `<standing-rules>`,
-`<removed-names>` (A, B and C), `<artifact-rules>` (the agents that change code: A, C, H
-and I) and `<report-lines>` in its prompt with the full text of the blocks in
-`<shared-blocks>` (the path is in SKILL.md section 0), filled in as that file says. A
+`<removed-names>` (A, B and C) and `<report-lines>` in its prompt with the full text of the
+blocks in `<shared-blocks>` (the path is in SKILL.md section 0), filled in as that file
+says. Replace `<implement>` (A) and `<artifact-rules>` (the agents that change code: A, C,
+H and I) with the adapter's blocks, filled in the same way. A
 prompt that still contains a placeholder it doesn't leave to the agent isn't ready to
 send. Agent H has two reports, so it gets the report lines twice.
 
@@ -56,11 +59,7 @@ exists, it belongs to an earlier spawn: use `<name>-2`, then `-3`. An agent cont
 `subagent_type: "general-purpose"`
 
 ```
-Implement the OpenSpec change `<change>` in <repo>, on the
-branch `<change>` (already checked out; don't switch branches or commit).
-
-Invoke the Skill tool with `openspec-apply-change` and the change name, then follow
-it through every task, except for how it ticks them:
+<implement>
 - A task with no check of its own: tick it when its work is done.
 - A task that states a check (a suite, a count, a measurement, a build, a look at the
   app), alone or with an edit: do the edit, and tick it only when the check has passed on
@@ -78,10 +77,10 @@ Project rules:
 <if pre-existing: Already failing before this change, not yours to fix; a run whose only
 failures are these passes: <the state file's pre-existing specs, flaky ones left out>.>
 
-You can't talk to the user. Where the skill says to pause and ask (an unclear task,
-a design problem in the proposal, a blocker), stop and report it as BLOCKED instead
-of guessing. You may be resumed with an answer. Another mechanism for the same behaviour
-isn't a blocker; it's a deviation (Change artifacts, below).
+You can't talk to the user. Where you'd pause and ask (an unclear task, a design problem
+in the plan, a blocker), stop and report it as BLOCKED instead of guessing. You may be
+resumed with an answer. Another mechanism for the same behaviour isn't a blocker; it's a
+deviation (see the change docs rules below).
 
 Once the code is written, and before the checks, fix every hit of this search:
 
@@ -106,11 +105,11 @@ FILES: <changed paths, grouped by area>
 SUMMARY: <one line, what the change does>
 TESTS: <specs added or changed; result of the runs>
 BLOCKED ON (if blocked): <the question, the options you see, and which you'd pick>
-DEVIATIONS: <as in Change artifacts>, or "none"
+DEVIATIONS: <as in the change docs rules>, or "none"
 NOTES: <anything else the orchestrator must know, such as stale names in gitignored
   files>
-LEARNINGS (≤150 words, bullets): what building this taught you that the proposal
-  didn't know. Where you deviated from design.md and why; what turned out harder or
+LEARNINGS (≤150 words, bullets): what building this taught you that the plan didn't
+  know. Where you deviated from <decisions-doc> and why; what turned out harder or
   different than planned; workarounds you left in; approaches you tried and abandoned
   (and whether any trace of them remains); and "if I started again I'd …". A later
   agent uses this to refactor with hindsight, so be candid and specific (file or
@@ -123,8 +122,8 @@ LEARNINGS (≤150 words, bullets): what building this taught you that the propos
 `subagent_type: "general-purpose"`. The prompt is `<hr-dir>/references/review-agent.md`,
 shared with the `hindsight-refactor` skill. Here:
 
-- `<target>`: the OpenSpec change `<change>` on branch `<change>`.
-- `<plan-docs>`: openspec/changes/<change>/proposal.md, design.md and tasks.md.
+- `<target>`: the change `<change>` on branch `<change>`.
+- `<plan-docs>`: the adapter's.
 - `<learnings>`: the state file's `learnings:`, verbatim.
 - "earlier passes": the critique and overdrive tallies.
 - `<base>`, `<rules>`, `<log>` and `<diff>`: the config's values and that file's defaults.
@@ -162,12 +161,12 @@ Rules:
   OURS with the evidence: the code it comes from, and that the base has it too.>
 - An item includes every use of what it removes or renames: when you've edited, run the
   "Removed names" search below on your own edits (`git diff HEAD`).
-- Don't widen the scope beyond that and the change artifacts. If a fix needs any other
+- Don't widen the scope beyond that and the change docs. If a fix needs any other
   change, report it instead of making it.
 <if C-verify: - These items are checks to run, not changes to make. Edit nothing, and skip
   the searches and the finishing lint and test. Report only, under CHECKS, each task id with
   the command and the result as printed, plus DENIED and LEFTOVERS.>
-- Don't tick or untick tasks in tasks.md; the orchestrator does.
+- Don't tick or untick tasks in <tasks>; the orchestrator does.
 - Don't commit. Finish with `<lint>` and `<test>`; both must pass.
 
 <standing-rules>
@@ -181,7 +180,7 @@ APPLIED: <item numbers, one line each on what changed>
 UNCONFIRMED / SKIPPED / NOT OURS: <item numbers and why>
 TESTS: <item number and its regression test, or why it has none>
 CHECKS: <item number: result of its Risk check, with the numbers, or "not run" and why>
-DEVIATIONS: <as in Change artifacts>, or "none"
+DEVIATIONS: <as in the change docs rules>, or "none"
 FILES: <changed paths>
 GATE: lint <pass/fail>, unit <pass/fail> (paste only failures)
 <report-lines>
@@ -217,13 +216,13 @@ If there are no findings, say so.
 `subagent_type: "general-purpose"`
 
 ```
-Write a manual test plan for the OpenSpec change `<change>` (PR #<n>, branch
+Write a manual test plan for the change `<change>` (PR #<n>, branch
 `<change>`) in <repo>, as a plan JSON for the interactive test
-runner. The user will run it by hand before the change is archived and merged.
+runner. The user will run it by hand before the change is merged.
 Outside your scratch folder, write only the plan JSON and the built HTML, at the paths
 given below; don't edit source or commit.
 
-Inputs: openspec/changes/<change>/ (proposal, design, specs, tasks), the diff
+Inputs: <plan-docs>, the diff
 (`git diff <base>...HEAD`), and the tests that already cover it.
 <if any: Must include: <task id and its check, one per line>. One `req` case each, on top
 of the 8 below and never cut; a task asking for a platform is `req` there.>
@@ -269,7 +268,7 @@ most serious risks and report the rest as CUT. Don't merge cases to fit: one cas
 tests one thing.
 - `id`: `<change>`. `title`: "Manual test: <plain-English title>". `pageTitle`:
   2–4 words. `subtitle`: "PR #<n> · branch `<change>`".
-  `target`: {kind: "openspec", ref: "<change>"}.
+  `target`: {kind: "<plan-kind>", ref: "<change>"}.
 - Platforms, all present, from this config (the first is primary):
 <manual_test.platforms, verbatim>
   Every case applies to every platform. It's `req` on the primary platform, and
@@ -295,7 +294,7 @@ new ids, and never renumber, rename or reuse an existing id or field key.>
 Setup items, first in every `order`. In existing items only reword a step's text or `cmd`;
 ticks are stored by position, so don't add, remove or reorder steps.>
 
-Save it to <git-dir>/openspec-ship/<change>.plan.json, then build and smoke-test:
+Save it to <git-dir>/ship-this/<change>.plan.json, then build and smoke-test:
 
   node <vp-dir>/scripts/build.mjs <plan.json> \
     --max-cases <8 plus the number of must-include tasks> --html <out>/<change>-test.html
@@ -329,8 +328,8 @@ requires reading the whole page first; here that stays out of the orchestrator's
 ```
 Publish a test runner as a private claude.ai artifact. Don't edit any file.
 
-Page: <out>/<change>-test.html. It's a manual test plan for the OpenSpec change
-`<change>` in <repo>. A script built it from <vp-dir>/assets/runner.html and a plan JSON
+Page: <out>/<change>-test.html. It's a manual test plan for the change `<change>` in
+<repo>. A script built it from <vp-dir>/assets/runner.html and a plan JSON
 another agent wrote.
 
 1. Load the Artifact and ArtifactData tools if they're deferred (ToolSearch). If this
@@ -363,11 +362,11 @@ STATUS: published | UNAVAILABLE | BLOCKED <why>
 `subagent_type: "general-purpose"`
 
 ```
-Write a short manual verification checklist for the OpenSpec change `<change>`
+Write a short manual verification checklist for the change `<change>`
 (PR #<n>, branch `<change>`) in <repo>. The user ticks it in the PR body before
 merge. Don't edit files or commit; send the checklist back in your report.
 
-Inputs: openspec/changes/<change>/ (proposal, specs, tasks), the diff
+Inputs: <plan-docs>, the diff
 (`git diff <base>...HEAD`), and the tests that already cover it.
 Include only what the automated tests don't already prove: how it looks, how it
 feels, real data, <if manual_test.packaged_when: a production build where the
@@ -406,7 +405,7 @@ on it; no personal paths, the PR may be public>>
 `subagent_type: "general-purpose"`
 
 ```
-Audit, without editing, the UI changes in the OpenSpec change `<change>` on
+Audit, without editing, the UI changes in the change `<change>` on
 branch `<change>` in <repo>. Don't edit files or commit, and
 don't write PRODUCT.md, <ui.design_doc> or impeccable config. Report findings only.
 Another agent applies the ones that are accepted.
@@ -446,7 +445,7 @@ see each other's output.
 
 ```
 Run Assessment A (design review) of an impeccable critique, without editing, on
-the UI changes in the OpenSpec change `<change>`, branch `<change>`, in
+the UI changes in the change `<change>`, branch `<change>`, in
 <repo>. Don't edit files or commit, and don't write
 PRODUCT.md, <ui.design_doc>, impeccable config or critique snapshots.
 
@@ -454,12 +453,10 @@ Changed UI paths:
 <output of `git diff --name-only <base>...HEAD -- <ui.paths>`>
 
 Read <impeccable-dir>/reference/critique.md: "Assessment A: Design Review" and the
-inline sections it points to (cognitive load, heuristics scoring, personas). Do
-only Assessment A. Skip the detector, the orchestration, the synthesis,
-persistence and the closing question. Read the proposal in
-openspec/changes/<change>/ for intent. <if ui.design_doc: <ui.design_doc> is the
-visual source of truth.> <if ui.copy_guide: Check new UI strings against
-<ui.copy_guide>.>
+inline sections it points to (cognitive load, heuristics scoring, personas). Do only
+Assessment A. Skip the detector, the orchestration, the synthesis, persistence and the
+closing question. Read <plan-docs> for intent. <if ui.design_doc: <ui.design_doc> is the
+visual source of truth.> <if ui.copy_guide: Check new UI strings against <ui.copy_guide>.>
 
 Project rules:
 <rules>
@@ -481,7 +478,7 @@ STRENGTHS: <2–3, one line each>
 FINDINGS, most severe first:
 <n>. [P0|P1|P2|P3] <heuristic or area> <file>:<line>: <the problem, as the user meets it>
     Fix: <the concrete change>
-    In diff: yes | no (surrounding code)   Scope: in proposal | beyond proposal
+    In diff: yes | no (surrounding code)   Scope: in plan | beyond plan
 VIEWED: <screens/states screenshotted, or why the app couldn't be viewed>
 <report-lines>
 ```
@@ -492,7 +489,7 @@ VIEWED: <screens/states screenshotted, or why the app couldn't be viewed>
 
 ```
 Run Assessment B (detector evidence) of an impeccable critique on the UI changes
-in the OpenSpec change `<change>`, branch `<change>`, in
+in the change `<change>`, branch `<change>`, in
 <repo>. Don't edit files or commit.
 
 Changed UI paths (markup only; leave out CSS-only files):
@@ -520,7 +517,7 @@ OUTSIDE DIFF: <count by rule>
 resumes the same agent with `SendMessage` to build.
 
 ```
-Run impeccable overdrive on the UI changes in the OpenSpec change
+Run impeccable overdrive on the UI changes in the change
 `<change>`, branch `<change>`, in <repo>. Don't commit, and don't write PRODUCT.md,
 <ui.design_doc> or impeccable config.
 
@@ -528,12 +525,11 @@ Changed UI paths:
 <output of `git diff --name-only <base>...HEAD -- <ui.paths>`>
 
 Invoke the Skill tool with the impeccable skill (`impeccable`, or
-`impeccable:impeccable` when installed as a plugin) and args `overdrive <main
-changed component>`. Read the proposal in openspec/changes/<change>/ for what the
-UI is for<if ui.design_doc: , <ui.design_doc> for the visual system><if
-ui.copy_guide: , and <ui.copy_guide> for the product's character>. Fit the
-direction to that character: for a tool people use for hours, "extraordinary"
-usually means how it feels (instant, fluid, exact), not spectacle.
+`impeccable:impeccable` when installed as a plugin) and args `overdrive <main changed
+component>`. Read <plan-docs> for what the UI is for<if ui.design_doc: , <ui.design_doc>
+for the visual system><if ui.copy_guide: , and <ui.copy_guide> for the product's
+character>. Fit the direction to that character: for a tool people use for hours,
+"extraordinary" usually means how it feels (instant, fluid, exact), not spectacle.
 
 Project rules:
 <rules>
@@ -555,7 +551,7 @@ FIT: <one line per direction on how it fits the product>
 
 When resumed with a pick, build only that direction, only on the change's surfaces.
 Respect prefers-reduced-motion and the design doc's tokens. Add the direction to
-openspec/changes/<change>/design.md and a task for building it to tasks.md, ticked only
+<decisions-doc> and a task for building it to <tasks>, ticked only
 if you saw it work after your last edit (else unticked, and say why). Verify it in the
 running app: start `<ui.run>` in the background and screenshot into <agent-dir>
 as <ui.view> describes, at most two fix rounds, then stop the app. Finish with
@@ -567,7 +563,7 @@ Phase 2 report (≤200 words):
 BUILT: <what, one line>
 FILES: <changed paths>
 VERIFIED: <states screenshotted, or why not>
-DEVIATIONS: <as in Change artifacts>, or "none"
+DEVIATIONS: <as in the change docs rules>, or "none"
 GATE: lint <pass/fail>, unit <pass/fail> (paste only failures)
 <report-lines>
 ```
@@ -577,7 +573,7 @@ GATE: lint <pass/fail>, unit <pass/fail> (paste only failures)
 `subagent_type: "general-purpose"`
 
 ```
-Run impeccable polish on the UI changes in the OpenSpec change `<change>`,
+Run impeccable polish on the UI changes in the change `<change>`,
 branch `<change>`, in <repo>. Edit, but don't commit, and don't write PRODUCT.md,
 <ui.design_doc> or impeccable config.
 
@@ -608,7 +604,7 @@ where polish says to ask, report it instead. Finish with `<lint>` and `<test>`.
 
 Report (≤250 words):
 EDITS: <file>:<line>: <what changed and why, one line each>
-DEVIATIONS: <as in Change artifacts>, or "none"
+DEVIATIONS: <as in the change docs rules>, or "none"
 NOT CHANGED: <what you'd change but didn't, and why: redesign, out of scope, needs a
   decision>
 GATE: lint <pass/fail>, unit <pass/fail> (paste only failures)
@@ -621,7 +617,7 @@ GATE: lint <pass/fail>, unit <pass/fail> (paste only failures)
 
 The orchestrator picks without the user, so the bar is high: a **meaningful** problem a
 user of this change will **likely** run into, in what the diff added, fixable within the
-proposal. Test each finding with two questions: would a user notice it within their
+plan. Test each finding with two questions: would a user notice it within their
 first few uses of the feature? Would fixing it change what they can do or understand?
 Two yeses or it's dropped.
 
@@ -631,7 +627,7 @@ Two yeses or it's dropped.
   project rule. No feedback after an action, so the user can't tell it worked. A G2
   detector hit that confirms one of these.
 - **Follow-up, not now**: the same kinds of problems in untouched code, or a fix that
-  goes beyond the proposal (new views, flows or settings).
+  goes beyond the plan (new views, flows or settings).
 - **Drop**:
   - Nitpicks: spacing, wording preferences, icon choice, "bolder" or "quieter", and other
     taste.
@@ -662,7 +658,7 @@ Accept a finding when the diff introduced it and it breaks a written rule:
 - **Follow-up, not now**: the same kinds of issues in code the diff doesn't touch.
 - **Drop**: health scores, "bolder" or "quieter" suggestions and other taste, anything in
   `ui.skip`, P3 polish, perf guesses without a measured hot path, and anything that asks
-  to redesign beyond the proposal's scope.
+  to redesign beyond the plan's scope.
 
 The agent's P0–P3 is input, not a verdict. If a finding cites no rule from the design
 doc, WCAG, the copy guide or the project rules, drop it.
@@ -685,7 +681,7 @@ reach. A critical bug has a concrete failure scenario with one of these outcomes
 
 **Follow-up, not now**: real, with a concrete failure scenario, and one of these: it isn't
 critical; the base has it too and the change doesn't make it worse or easier to reach (tell
-the user straight away if it's critical); or design.md puts it out of scope.
+the user straight away if it's critical); or <decisions-doc> puts it out of scope.
 
 **Drop**: style, naming, readability, missing tests for code that's otherwise correct,
 PLAUSIBLE findings whose failure scenario is vague, and findings settled in steps 2a–3b.

@@ -25,7 +25,7 @@ detail steps should have.
 | `title` | string | Required. Markdown H1 and the runner's header. |
 | `pageTitle` | string | Browser tab and artifact gallery name: 2–4 words, e.g. `Settings Export Verification`. |
 | `subtitle` | inline md | Runner header subline. |
-| `target` | object | `{kind: "openspec" \| "branch" \| "feature", ref, hub?}`. Recorded for provenance. |
+| `target` | object | `{kind: "openspec" \| "issue" \| "branch" \| "feature", ref, hub?}`. Recorded for provenance. |
 | `artifactUrl` | string | Set after the first publish so later runs republish to the same URL. |
 | `intro` | md | Paragraph(s) under the H1: what the plan is for, where findings go. |
 | `scope` | md | What must be true before shipping; what is out of scope. |
