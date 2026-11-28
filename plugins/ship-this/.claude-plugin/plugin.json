@@ -1,0 +1,10 @@
+{
+  "name": "ship-this",
+  "version": "0.5.0",
+  "description": "Ship a planned change (an OpenSpec change, a GitHub issue, a plan file or a description) from plan to merged PR: implement, hindsight refactor, design passes, code review, manual test plan and merge.",
+  "author": { "name": "Alex Miller" },
+  "repository": "https://github.com/apmiller108/ai-skills",
+  "license": "MIT",
+  "keywords": ["openspec", "pull-request", "code-review", "refactoring", "verification", "qa"],
+  "engines": { "claude-code": ">=2.1.323" }
+}

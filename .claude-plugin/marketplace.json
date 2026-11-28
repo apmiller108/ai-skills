@@ -2,13 +2,13 @@
   "name": "ai-skills",
   "owner": { "name": "Alex Miller" },
   "metadata": {
-    "description": "Claude Code skills for shipping OpenSpec changes and manual verification."
+    "description": "Claude Code skills for shipping planned changes, hindsight refactors and manual verification."
   },
   "plugins": [
     {
-      "name": "openspec-ship",
-      "source": "./plugins/openspec-ship",
-      "description": "Ship an OpenSpec change from proposal to merged PR, with optional hindsight refactor, design passes and an interactive manual test runner.",
+      "name": "ship-this",
+      "source": "./plugins/ship-this",
+      "description": "Ship a planned change (OpenSpec, a GitHub issue, a plan file or a description) from plan to merged PR, with optional hindsight refactor, design passes and an interactive manual test runner.",
       "category": "development"
     }
   ]

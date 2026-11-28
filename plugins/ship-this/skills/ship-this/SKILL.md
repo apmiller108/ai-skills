@@ -1,12 +1,13 @@
 ---
-name: openspec-ship
-description: Take a proposed OpenSpec change from proposal to merged PR. It opens with a menu where the user toggles the pipeline steps (implement, overdrive, UX critique, refactor, polish, design audit, code review) and picks the manual test plan (full interactive runner, light PR checklist, or none); the specs run automatically after every step that changes code. Then it branches off the base branch, runs the chosen steps, opens the PR, delivers the chosen manual test plan and reads its results back, and archives and merges once they pass. Heavy phases run in subagents so the main context stays small. Use this whenever the user wants to "ship", "apply and PR", "implement and open a PR for", or "take through to merge" an OpenSpec change, or names a change from `openspec/changes/` and wants it built end to end, even if they don't say "ship". Also use it to resume a change already partway through this flow (branch exists, PR open, waiting on manual testing).
+name: ship-this
+description: Take a planned change from plan to merged PR. The plan is an OpenSpec change, a GitHub issue, a plan file or a description, depending on the project's `framework` setting. It opens with a menu where the user toggles the pipeline steps (implement, overdrive, UX critique, refactor, polish, design audit, code review) and picks the manual test plan (full interactive runner, light PR checklist, or none); the specs run automatically after every step that changes code. Then it branches off the base branch, runs the chosen steps, opens the PR, delivers the chosen manual test plan and reads its results back, and finishes and merges once they pass. Heavy phases run in subagents so the main context stays small. Use this whenever the user wants to "ship", "ship this", "apply and PR", "implement and open a PR for", or "take through to merge" a change, issue or plan, or names a change from `openspec/changes/` or an issue and wants it built end to end, even if they don't say "ship". Also use it to resume a change already partway through this flow (branch exists, PR open, waiting on manual testing).
 ---
 
-# OpenSpec ship
+# Ship this
 
-Ships one OpenSpec change end to end. You are the **orchestrator**: you own the branch,
-the commits, the PR, every accept/reject call and every conversation with the user.
+Ships one change end to end, from its plan to a merged PR. You are the **orchestrator**:
+you own the branch, the commits, the PR, every accept/reject call and every conversation
+with the user.
 Subagents do the reading and editing and send back short reports.
 
 The reason for this split is context. Implementing a change, reviewing it and fixing it
@@ -36,16 +37,24 @@ context small by design:
 - When an agent stops on a question, get the answer from the user and continue the
   **same** agent with `SendMessage`, so it keeps its context and you don't repeat it.
 
-Read `references/agent-prompts.md` and `<shared-blocks>` before spawning the first agent.
-They have the prompt for each agent, the shared blocks you expand into every prompt, and
-the rules for what to accept and what to reject.
+Read `references/agent-prompts.md`, `<shared-blocks>` and `<adapter>` before spawning the
+first agent. They have the prompt for each agent, the shared blocks you expand into every
+prompt, the rules for what to accept and what to reject, and what depends on how the
+project plans its changes.
 
 ## 0. Config and prerequisites
 
-**Project config.** Read `.claude/openspec-ship.yaml` at the repo root. If it's missing,
+**Project config.** Read `.claude/ship-this.yaml` at the repo root. If it's missing,
 draft it as described in `references/config.md` and get the user's OK before going on.
 Below, `<lint>`, `<test>`, `<full>`, `<base>`, `<ui.paths>` and so on mean the values from
 that file, and `<rules>` is its `rules` block, pasted into every agent prompt.
+
+**Framework.** The config's `framework` says how the project plans its changes: `openspec`,
+or `none` for a GitHub issue, a plan file or a description. `<adapter>` is
+`${CLAUDE_SKILL_DIR}/../../shared/frameworks/<framework>.md`. Its names (`<change>`,
+`<plan-docs>`, `<decisions-doc>`, `<tasks>`, `<own-files>`, `<doc-exclude>`, `<plan-kind>`)
+and sections (Prerequisites, Starting, PR body, Finish, and the `<implement>` and
+`<artifact-rules>` blocks) are used below without saying where they come from.
 
 **Safety.** `safety` is a required key: how to run this project without touching the
 user's real data. If the config lacks it or it's empty, **stop**, also when resuming a
@@ -70,9 +79,7 @@ didn't create.
 
 **Prerequisites.** Check these once per run and record what's missing in the state file:
 
-- `openspec` CLI on the PATH, and the `openspec-apply-change` and `openspec-archive-change`
-  skills (created by `openspec init`). Without them, stop and tell the user to run
-  `openspec init` (or `openspec update`).
+- The adapter's Prerequisites.
 - `gh` authenticated (`gh auth status`). Required.
 - **impeccable** (optional). Find its skill directory:
 
@@ -103,14 +110,13 @@ share is at the plugin root. Only you read these, so they aren't recorded:
 
 ## Inputs
 
-The change name: a directory under `openspec/changes/` (not `archive/`). If the user
-didn't name one, run `openspec list --json`. Use the only active change if there is one,
-otherwise ask.
+The change, as the adapter's "The change" says. Whatever the framework, `<change>` is a
+slug, and the branch has the same name.
 
 ## Resuming
 
 The flow can stop for days (manual testing, a blocked question), so track progress in a
-state file at `$(git rev-parse --git-dir)/openspec-ship/<change>.md`. It lives inside
+state file at `$(git rev-parse --git-dir)/ship-this/<change>.md`. It lives inside
 `.git`, so it's local and never committed. Update it at the end of every step:
 
 ```markdown
@@ -179,7 +185,7 @@ agent E or E-light revises it.
 **Already merged or abandoned** (`step: 7-merged`, or an `abandoned:` line): if any
 follow-up's `issue:` is empty, offer to file ("Follow-ups") and report; otherwise say it's
 finished and change nothing. If the PR is merged but `step:` isn't `7-merged`, continue at
-item 5 of step 7. An abandoned change starts again only if the user asks: remove the line,
+item 4 of step 7. An abandoned change starts again only if the user asks: remove the line,
 then resume. A `follow-ups:` value in the old one-line form becomes entries first.
 
 Otherwise resume after the state file's `step`, with its `pipeline:` (don't show the menu
@@ -189,7 +195,7 @@ update: re-resolve `vp-dir` and `impeccable-dir` if they no longer exist. If `ac
 is set, that step's fixes were never committed: spawn its fix agent with it and the
 predecessor warning ("Denied commands"), asking the user first for any decision that's
 missing. If there's no file, check the git and PR state: no branch → 1; unchecked tasks in
-`tasks.md` other than verification tasks → 2; none of those left but no PR → assume 3
+`<tasks>` other than verification tasks → 2; none of those left but no PR → assume 3
 hasn't run and do it (verification tasks wait for step 4, ticked or not); PR open → ask
 the user which step it reached rather than redoing review. Without a state file, show the
 menu before resuming. Say which step you're resuming at, and why, in one line.
@@ -197,13 +203,13 @@ menu before resuming. Say which step you're resuming at, and why, in one line.
 ## Choose the pipeline
 
 Before step 1, let the user toggle the optional steps and pick the manual test plan with
-one `AskUserQuestion` call. Branch, PR and archive/merge always run. Specs aren't on the
+one `AskUserQuestion` call. Branch, PR and finish/merge always run. Specs aren't on the
 menu; they run as described in "Spec gates".
 
-First decide whether the change has UI: grep `openspec/changes/<change>/` (proposal,
-design, tasks, delta specs) for `<ui.paths>`, component or view names, or UI copy. On a
-resumed change with commits, use `git diff --name-only <base>...HEAD -- <ui.paths>`. With
-no `ui` config, or no impeccable, the change is treated as having no UI steps.
+First decide whether the change has UI: grep `<plan-docs>` for `<ui.paths>`, component or
+view names, or UI copy. On a resumed change with commits, use `git diff --name-only
+<base>...HEAD -- <ui.paths>`. With no `ui` config, or no impeccable, the change is treated
+as having no UI steps.
 
 Every option carries a rough cost: put the tier at the end of its description (`Cost:
 medium`), and end each question with "Costs are rough and depend on the size of the
@@ -218,7 +224,7 @@ UI.
 
 - **Pipeline** (header `Pipeline`): "Which steps should run for `<change>`? Branch, PR
   and merge always run; specs run after every step that changes code."
-  - `Implement`: an agent works through `tasks.md`. Deselect when the code is already
+  - `Implement`: an agent works through `<tasks>`. Deselect when the code is already
     written on the branch. Cost: high.
   - `Refactor`: a hindsight pass. Knowing what the build taught us, what would we
     restructure? Duplication, abstractions, leftovers, structure; structural changes
@@ -339,14 +345,14 @@ its work is committed.
 
 ## Verification tasks
 
-A **verification task** is a task in `tasks.md` that states a check: a suite, a count, a
+A **verification task** is a task in `<tasks>` that states a check: a suite, a count, a
 measurement, a build, something to look at, alone or with an edit. Its result is true only
 of the code it ran on, so record each in the state file's `verification:` with its commit;
 a run on a tree you then commit unchanged counts for that commit. A result is **stale**
 once a later commit touches anything the check exercises; if unsure, it's stale. Commits
-under `openspec/` don't count unless they change the task itself, lint and unit tasks are
-kept fresh by the gates, and for a `<full>` task `<full_after_changes_in>` decides, if
-set.
+that only touch `<own-files>` don't count unless they change the task itself, lint and
+unit tasks are kept fresh by the gates, and for a `<full>` task `<full_after_changes_in>`
+decides, if set.
 
 - **Steps 4 and 7 run** every verification task that's deferred, failed, stale or has no
   recorded result (Implement deselected, no state file). The slow ones (full suite,
@@ -371,9 +377,9 @@ stale) or the user waived it. Only they can; it stays unticked, with `(waived by
 ## Deviations
 
 Record every `DEVIATIONS:` line in the state file as you read the report; step 7 checks
-them against the artifacts. A departure that only shows up under LEARNINGS, NOTES, APPLIED
-or EDITS goes back to the agent to write up. One that loosens what the specs require goes to
-the user before you commit it, unless it's what they approved.
+them against the change's docs. A departure that only shows up under LEARNINGS, NOTES,
+APPLIED or EDITS goes back to the agent to write up. One that loosens what the change
+requires goes to the user before you commit it, unless it's what they approved.
 
 ## 1. Branch off the base
 
@@ -385,18 +391,16 @@ git fetch origin <base>
 Don't use `git pull`: with `pull.rebase=true` it refuses to run with any uncommitted
 change in the tree. Fast-forward with `git merge --ff-only origin/<base>`.
 
-- If the working tree has changes outside `openspec/changes/<change>/` (and a config file
-  you just drafted or added `safety` to), stop and ask. Don't stash someone's work silently.
+- If the working tree has changes outside `<own-files>` (and a config file you just
+  drafted or added `safety` to), stop and ask. Don't stash someone's work silently.
 - Create the branch from an up-to-date base, named exactly after the change:
   `git switch <base> && git merge --ff-only origin/<base> && git switch -c <change>`.
-- If the proposal exists only as uncommitted files, they come along on the switch. Commit
-  them first as `Proposes <change>`; a newly drafted config gets its own commit (see
-  `references/config.md`). If the proposal is committed on a different branch and missing
-  from the base, ask the user how to bring it over rather than guessing.
+- Do what the adapter's Starting says. A newly drafted config gets its own commit (see
+  `references/config.md`).
 - **Implement deselected**: the code should already be on the branch `<change>`. Switch
   to it if it exists instead of creating it. Uncommitted changes on that branch are the
   implementation: run the lint and unit gate, then commit them as `Implements <change>`.
-  If `tasks.md` still has unchecked tasks other than verification tasks, list them, tick the
+  If `<tasks>` still has unchecked tasks other than verification tasks, list them, tick the
   ones the user says are done, and ask whether to go on if any are left. Nobody has reported
   results, so step 4 runs every verification task.
 
@@ -406,22 +410,21 @@ Spawn the **apply agent** (general-purpose) with the template in the reference.
 
 When it reports:
 
-- **Blocked** (an unclear task, a design problem in the proposal): pass the question to
-  the user word for word, with the agent's options. Send the answer back to the same agent
-  with `SendMessage`. If the answer changes the proposal, the agent updates the artifacts
+- **Blocked** (an unclear task, a design problem in the plan): pass the question to the
+  user word for word, with the agent's options. Send the answer back to the same agent
+  with `SendMessage`. If the answer changes the plan, the agent updates `<decisions-doc>`
   as part of resuming.
 - **Done**: confirm it yourself (this is the "tests pass" gate): run `<lint>`, then
   `<test>`, each in the gate form. If either fails ("Spec gates"), send the failures back to
   agent A and repeat. Don't commit red.
 
-  Then compare `grep -nE '^ *[-*] \[[ xX]\]' openspec/changes/<change>/tasks.md` with the
-  report. Every verification task is in CHECKS or UNTICKED. A ticked one has a result that
-  meets everything the task says and doesn't contradict your gate; if not, untick it and
-  send it back. `deferred` is for the slow ones only. `not run` with a reason that holds (a
-  person or another machine, denied, `safety`) is settled as in "Verification tasks".
-  `failed` goes back to the agent; if it can't be made to pass, the user changes what the
-  task asks, waives it, leaves it open (it blocks step 7) or stops the ship. Any other
-  unticked task is unfinished work.
+  Then compare `grep -nE '^ *[-*] \[[ xX]\]' <tasks>` with the report. Every verification
+  task is in CHECKS or UNTICKED. A ticked one has a result that meets everything the task
+  says and doesn't contradict your gate; if not, untick it and send it back. `deferred` is
+  for the slow ones only. `not run` with a reason that holds (a person or another machine,
+  denied, `safety`) is settled as in "Verification tasks". `failed` goes back to the agent;
+  if it can't be made to pass, the user changes what the task asks, waives it, leaves it
+  open (it blocks step 7) or stops the ship. Any other unticked task is unfinished work.
 
 Commit everything as one commit: `Implements <change>` plus a one-line body from the
 agent's summary. Commit message style is in "Commits" below. Save the report's
@@ -443,13 +446,13 @@ have the user's pick before it writes code and a subagent can't ask:
    its look, technique and costs in the description, plus `None`. Put the trade-offs in
    the options themselves; text around the question isn't visible while it's open.
 3. **Build**: send the pick to the **same** agent with `SendMessage`. It builds the
-   direction on the change's surfaces only, adds the direction to the change's
-   `design.md` and a task to `tasks.md` (so the archived spec matches what shipped), and
-   verifies it in the running app. It ticks the task only if that worked; record its
+   direction on the change's surfaces only, adds the direction to `<decisions-doc>` and a
+   task to `<tasks>` (so the change's docs match what shipped), and verifies it in the
+   running app. It ticks the task only if that worked; record its
    VERIFIED line in `verification:`.
 
 Check `git status --porcelain` and the diff stat: anything outside the change's UI files
-and its `openspec/changes/<change>/` artifacts gets shown to the user before you keep it.
+and `<own-files>` gets shown to the user before you keep it.
 Run the gate and commit as `Adds <direction> to <change>`. On `None`, record
 `overdrive: none chosen` and move on.
 
@@ -521,7 +524,7 @@ token drift, copy fit), and its fixes are too small to triage one by one. It rep
 it changed and what it would have changed but didn't (a redesign, anything outside the
 changed files).
 
-Check `git status --porcelain` as in step 3b (the change's own artifacts are fine), and
+Check `git status --porcelain` as in step 3b (`<own-files>` are fine), and
 restore `PRODUCT.md`, the design doc and impeccable config without asking. Run the gate
 and commit as `Polishes <change>`. What it flagged but didn't change becomes follow-ups,
 unless it's taste. Tally: `polish: 6 edits in 2 files, 1 follow-up`.
@@ -562,14 +565,15 @@ gh pr create --base <base> --head <change> --title "<plain-English title>" --bod
 Body:
 
 ```markdown
-Implements the OpenSpec change `<change>` (`openspec/changes/<change>/`).
+<the adapter's PR body line>
 
 <2–4 bullets: what the change does, in user-visible terms where it has any>
 
 **Checks:** <lint, unit, full> pass locally<, except the ones below>.
 **Already failing before this change:** <spec, counts on base and commit, "flaky" if so; what CI says about it. Leave the line out if none>
-**Verification tasks:** <n>/<m> ticked at <sha>; <measured numbers>; <open or waived ones and why>. <leave out if tasks.md has none>
+**Verification tasks:** <n>/<m> ticked at <sha>; <measured numbers>; <open or waived ones and why>. <leave out if <tasks> has none>
 **Not run:** <checks that didn't run, and why; leave the line out if none>
+<any line the adapter's PR body adds>
 **Overdrive:** <direction built, "none chosen", or "skipped (…)">.
 **UX critique:** <tally, or "skipped (deselected)" / "skipped (no UI changes)">.
 **Refactor:** <tally, or "skipped (deselected)">.
@@ -624,7 +628,7 @@ records Pass/Fail with notes and logs findings. Results live in the artifact's s
 you read them back yourself instead of relying on a pasted summary.
 
 Spawn the **test-plan agent** (general-purpose). It writes a plan JSON covering only what
-automation can't, to `$(git rev-parse --git-dir)/openspec-ship/<change>.plan.json` (next to
+automation can't, to `$(git rev-parse --git-dir)/ship-this/<change>.plan.json` (next to
 the state file, so it survives across sessions), builds the runner HTML to
 `<out>/<change>-test.html`, and smoke-tests it.
 
@@ -644,7 +648,7 @@ Give the user the link and the agent's outline (case ids and titles, build to te
 CUT cases), and **stop**. The runner has a tab per configured platform, and the branch
 must be pushed before a second machine can check it out. Every machine needs a browser
 signed in to claude.ai; without it, results stay in that browser's local storage and you
-can't read them back. Don't post the plan on the PR. Don't archive or merge until the
+can't read them back. Don't post the plan on the PR. Don't finish or merge until the
 results pass.
 
 ### Reading results back
@@ -652,7 +656,7 @@ results pass.
 When the user says they've run the plan (or part of it):
 
 ```bash
-PLAN=$(git rev-parse --git-dir)/openspec-ship/<change>.plan.json
+PLAN=$(git rev-parse --git-dir)/ship-this/<change>.plan.json
 ```
 
 1. `ArtifactData` `list` on `results` and on `findings`, each with
@@ -707,13 +711,14 @@ no `- [ ]` is left. An item the user reports as failing is handled as in the two
 paragraphs above; the user re-ticks it after the fix, or once it's recorded as a follow-up.
 Tally: `manual: light, 5/5 checked`.
 
-## 7. Archive and merge
+## 7. Finish and merge
 
 Only after the user confirms, and the manual plan has passed: the runner's results
 (full), every PR checkbox ticked (light), or nothing to wait for (none). Read the first
 two back as in step 6 rather than taking it on trust.
 
-Before archiving, in this order; a code fix in any of them starts the list over:
+Before the adapter's Finish, in this order; a code fix in any of them starts the list
+over:
 
 - **CI** is green on the pushed head. Run `gh pr checks <n> --watch` in the gate form, in
   the background; exit 0 is green. If anything fails, fix it and push again. A repo with
@@ -724,23 +729,19 @@ Before archiving, in this order; a code fix in any of them starts the list over:
   that fails in CI blocks the merge too, unless the user, told which, says to merge with it
   red (record it as `merge-red:` and in the PR body, and don't ask again).
 - **Verification**: run what's due ("Verification tasks"), update the ticks and the PR body,
-  and list any task in `tasks.md` that isn't resolved. If there is one, stop and ask; don't
-  archive.
+  and list any task in `<tasks>` that isn't resolved. If there is one, stop and ask; don't
+  go on to Finish.
 - **Deviations**: check each line of `deviations:` against the section it names (read only
-  that section). If the artifact doesn't describe what shipped, or the section is gone,
-  the fix agent (`C-artifacts`) updates it, in a commit of its own.
+  that section). If the doc doesn't describe what shipped, or the section is gone, the fix
+  agent (`C-artifacts`) updates it, in a commit of its own (none, if the doc is the brief).
 
-1. Run the `openspec-archive-change` skill for the change here in the main session. It
-   asks questions, and it's small. It syncs the delta specs into `openspec/specs/`. It
-   warns about unchecked tasks: go ahead only if every one is waived, which the user has
-   already settled.
-2. Commit as `Archives <change>` and push.
-3. Wait for CI again, as above; don't merge red. If it takes a code fix, run the checks
-   above again before merging, with `<change-dir>` the archived folder.
-4. Merge with the configured method: `gh pr merge <n> --<merge>`.
-5. Switch back with `git switch <base> && git fetch origin <base> && git merge --ff-only
+1. Run the adapter's Finish. If it has nothing to do, go to 3.
+2. Wait for CI again, as above; don't merge red. If it takes a code fix, run the checks
+   above again before merging.
+3. Merge with the configured method: `gh pr merge <n> --<merge>`.
+4. Switch back with `git switch <base> && git fetch origin <base> && git merge --ff-only
    origin/<base>`, set `step: 7-merged`, and report the merge commit in one line.
-6. Offer to file the open follow-ups ("Follow-ups"), then give the final report.
+5. Offer to file the open follow-ups ("Follow-ups"), then give the final report.
 
 ## Commits
 
@@ -759,7 +760,7 @@ transcripts, so you don't have to:
 
 ```bash
 node ${CLAUDE_SKILL_DIR}/scripts/usage.mjs --save \
-  --state "$(git rev-parse --git-dir)/openspec-ship/<change>.md"
+  --state "$(git rev-parse --git-dir)/ship-this/<change>.md"
 ```
 
 Copy its table into the report as printed: one row per agent by step, nested agents (↳)

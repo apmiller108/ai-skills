@@ -1,6 +1,6 @@
 ---
 name: hindsight-refactor
-description: Review work that is already built (an OpenSpec change, a branch, a PR or a described feature) with hindsight, triage the findings, and apply the ones the user picks. It asks what the build taught that the plan didn't know, and where the code still carries the old shape. Use this whenever the user wants a hindsight refactor or review, asks "knowing what we know now, what would we do differently?" or "what would you change if you started over?", or wants a feature restructured or cleaned up after building it, before it merges or later. For the Refactor step of a whole ship, openspec-ship runs this pass itself.
+description: Review work that is already built (a planned change such as an OpenSpec change or an issue, a branch, a PR or a described feature) with hindsight, triage the findings, and apply the ones the user picks. It asks what the build taught that the plan didn't know, and where the code still carries the old shape. Use this whenever the user wants a hindsight refactor or review, asks "knowing what we know now, what would we do differently?" or "what would you change if you started over?", or wants a feature restructured or cleaned up after building it, before it merges or later. For the Refactor step of a whole ship, ship-this runs this pass itself.
 ---
 
 # Hindsight refactor
@@ -18,15 +18,19 @@ Files this skill uses:
 - `references/triage.md`: what to accept, defer and drop, and what the user decides.
 - `${CLAUDE_SKILL_DIR}/../../shared/agent-blocks.md`: the blocks that prompt pastes in, and
   two you follow yourself in step 5.
+- `<adapter>`: `${CLAUDE_SKILL_DIR}/../../shared/frameworks/<framework>.md`, for the
+  project's framework (step 0). It says what a planned change is, its `<plan-docs>` and
+  `<doc-exclude>`, and the `<artifact-rules>` you follow in step 5.
 - `${CLAUDE_SKILL_DIR}/../../shared/follow-ups.md`: what a follow-up records, and how to
   offer to file them. Read it once there is one.
 
 ## 0. Project config
 
-If the repo has `.claude/openspec-ship.yaml`, read it for `base`, `commands.lint`,
-`commands.test`, `rules`, `safety` and `commits`. Without it, `<base>` is the default
-branch, and you find the lint and test commands in the repo (`package.json`, `Makefile`, CI
-config).
+If the repo has `.claude/ship-this.yaml`, read it for `framework`, `base`,
+`commands.lint`, `commands.test`, `rules`, `safety` and `commits`. Without it, `<base>` is
+the default branch, you find the lint and test commands in the repo (`package.json`,
+`Makefile`, CI config), and `framework` is `openspec` if the repo has an `openspec/` folder,
+otherwise `none`.
 
 **Safety** binds the commands you and the agent run. No config, or a config without
 `safety`: carry on, but a missing key isn't `none`. Put "Not stated for this project: run
@@ -38,8 +42,9 @@ data.
 
 The user names one of these:
 
-- **OpenSpec change**: `openspec/changes/<name>/`, or under `archive/`. `<plan-docs>` are
-  its proposal.md, design.md and tasks.md, and `<change-dir>` is that folder.
+- **Planned change**: an OpenSpec change, an issue or a plan file, as the adapter's
+  "Outside a ship" says; that also gives `<plan-docs>`. Review it on the branch that built
+  it, compared with its base, or as merged work.
 - **Branch or PR**: compared with its base. `<plan-docs>` are the PR description
   (`gh pr view <n>`, saved to the scratch folder) and any ADR or design doc it touches.
 - **Merged work**: `<base>` is the commit before it, and `<log>` and `<diff>` cover only
@@ -56,7 +61,7 @@ Uncommitted work that belongs to the target is part of it: `<diff>` becomes `git
 --merge-base <base>`, and name the untracked files next to it. Ask if you can't tell
 whether it belongs.
 
-If `$(git rev-parse --git-dir)/openspec-ship/<name>.md` exists and its `step:` isn't
+If `$(git rev-parse --git-dir)/ship-this/<name>.md` exists and its `step:` isn't
 `7-merged` and it has no `abandoned:` line, a ship is in flight: say which step it's on and
 ask whether to resume it or run this pass outside it. Don't edit that file.
 
@@ -113,8 +118,8 @@ and for a split finding only that part:
   it a follow-up with the numbers.
 - **Removed or renamed names**: run the `<removed-names>` search on your own edits (`git
   diff HEAD`) and fix every hit your edits broke.
-- **OpenSpec change**: follow `<artifact-rules>`, so its artifacts still describe the code.
-  For any other target, update the doc that records a reversed decision.
+- **Planned change**: follow the adapter's `<artifact-rules>`, so its docs still describe
+  the code. For any other target, update the doc that records a reversed decision.
 - Anything else a finding turns out to need is reported, not done.
 
 Finish with lint and tests, run the way `safety` or the user said, in the form under "Exit

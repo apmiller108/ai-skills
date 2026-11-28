@@ -1,8 +1,8 @@
-# Project config: `.claude/openspec-ship.yaml`
+# Project config: `.claude/ship-this.yaml`
 
 Everything project-specific that the ship flow, `hindsight-refactor` and
 `verification-plan` need lives in one committed file at the repo root:
-`.claude/openspec-ship.yaml`. The skills hold the process; this file holds the project's
+`.claude/ship-this.yaml`. The skills hold the process; this file holds the project's
 commands, paths and rules.
 
 ## Creating it
@@ -11,6 +11,8 @@ On the first run in a repo, the file won't exist. Don't guess silently and don't
 user to write YAML. Draft it yourself:
 
 1. Read what the repo already says:
+   - `framework`: `openspec` if the repo has an `openspec/` folder or `openspec` in its
+     tooling, otherwise `none`.
    - `package.json` scripts, `Makefile`, `justfile`, `Taskfile.yml`, `pyproject.toml`,
      `Cargo.toml`: lint, test and slower full-suite commands, and how each runs only some
      specs.
@@ -29,18 +31,18 @@ user to write YAML. Draft it yourself:
      and any `DESIGN.md` or copy guide.
    - `git log --oneline -20`: commit subject style. `gh repo view --json
      mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed`: merge method.
-2. Write the draft to `<out>/openspec-ship.yaml` and show it to the user in one block,
+2. Write the draft to `<out>/ship-this.yaml` and show it to the user in one block,
    with a line per key you couldn't infer (for example "no full-suite command found;
    leaving `full` out"). Put `safety` first, with what you found for each command. Found
    nothing shared? Propose `none` and say what you checked.
 3. Ask once: write it as shown, or edit first. The question names the `safety` value, so
    the answer covers it. Apply edits, then write the file.
-4. Commit it on the change branch together with the proposal, as `Adds openspec-ship
-   config`. It ships with the first change and every later run reads it.
+4. Commit it on the change branch, with the plan if it's being committed too, as `Adds
+   ship-this config`. It ships with the first change and every later run reads it.
 
 **A config without `safety`** (SKILL.md section 0): draft only that key with the check above.
-Commit the file alone on the change branch as `Adds safety rules to openspec-ship
-config` (with the proposal if there's no branch yet), and push if the PR is open.
+Commit the file alone on the change branch as `Adds safety rules to ship-this config`
+(with the plan if there's no branch yet), and push if the PR is open.
 
 When the file exists, read it at the start of every run. If a command in it fails because
 the command doesn't exist (not because tests are red), say so and offer to fix the config.
@@ -53,6 +55,8 @@ that doesn't apply. A missing `ui` hides the UI review steps; a missing `manual_
 limits the manual test choice to Light and None.
 
 ```yaml
+framework: openspec       # openspec | none (an issue, a plan file or a description)
+                          # Default: openspec if the repo has an openspec/ folder, else none
 base: main                # branch PRs target. Default: main
 merge: merge              # merge | squash | rebase. Default: the repo's only allowed method, else ask
 
@@ -125,6 +129,7 @@ commits:
 
 | Key | Used by |
 |---|---|
+| `framework` | which adapter in `shared/frameworks/` every skill reads: where the plan and tasks live, how agent A starts, what step 7 finishes with |
 | `commands.lint`, `commands.test` | every spec gate; every agent that edits; `hindsight-refactor`'s edits |
 | `commands.test_paths`, `commands.full_specs` | `<paths>` and `<specs>` become the spec files: agent A (`test_paths`), and the baseline check on a failing gate. Without them the whole suite runs |
 | `safety` | pasted into every agent prompt (in `<standing-rules>`); the orchestrator's own gates and app runs; the steps agents E and E-light and `verification-plan` write for the user; `hindsight-refactor`'s review and gate |

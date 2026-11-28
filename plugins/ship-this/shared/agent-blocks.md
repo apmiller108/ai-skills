@@ -1,11 +1,12 @@
 # Shared agent blocks
 
 Text that goes into agent prompts, used by more than one skill in this plugin. Subagents
-don't see this file: replace the lines `<standing-rules>`, `<removed-names>`,
-`<artifact-rules>` and `<report-lines>` in a prompt with the full text of these blocks,
-their own placeholders filled in. The exception is `<command>` and `<gate>` in the standing
-rules, which the agent fills in. The skill that writes the prompt says what `<safety>`,
-`<agent-dir>`, `<base>` and `<change-dir>` are.
+don't see this file: replace the lines `<standing-rules>`, `<removed-names>` and
+`<report-lines>` in a prompt with the full text of these blocks, their own placeholders
+filled in. The exception is `<command>` and `<gate>` in the standing rules, which the agent
+fills in. The skill that writes the prompt says what `<safety>`, `<agent-dir>` and `<base>`
+are; `<doc-exclude>` comes from the framework adapter (`frameworks/`), and so does the
+`<artifact-rules>` block.
 
 `<standing-rules>`:
 
@@ -64,7 +65,7 @@ routes, UI strings that tests look for. Read them off the removed lines:
 Search the whole repo for each one, and for the other spellings it goes by (`sort_order`,
 `sortOrder`):
 
-  git grep -nIF --untracked -e '<name>' -- ':/' ':!/openspec'
+  git grep -nIF --untracked -e '<name>' -- ':/' <doc-exclude>
 
 That covers tracked and new files, dotfiles included; plain `rg` skips dotfiles, such as
 a console config or a CI workflow. It leaves out gitignored files, so look for the name
@@ -75,20 +76,6 @@ in local config too, listing paths only (it can hold secrets):
 A hit counts when the change broke it. History that should keep the old name (past
 migrations, changelogs) doesn't. A gitignored file is the user's: report it, don't edit
 it.
-```
-
-`<artifact-rules>`:
-
-```
-Change artifacts: <change-dir>/ has to describe the code you leave behind. If you depart
-from a decision recorded in design.md, or an item you were given changes one, update
-design.md (proposal.md if there is none), and the specs (<if archived: openspec/specs/
-too>) and tasks.md where affected, and say there what changed and why. That's always in
-scope, whatever files or items this prompt limits you to. What the change must do isn't
-yours to loosen: a spec requirement or a task's stated check changes only if the user or an
-accepted item says so; otherwise report it. Report each departure, one line each, outside
-the word cap:
-DEVIATIONS: <what the artifact said; what's built instead, and why; file and section>
 ```
 
 `<report-lines>`:

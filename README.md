@@ -4,37 +4,40 @@ A Claude Code plugin marketplace.
 
 | Plugin | Skills | What it does |
 |---|---|---|
-| [`openspec-ship`](plugins/openspec-ship) | `openspec-ship`, `hindsight-refactor`, `verification-plan` | Takes an [OpenSpec](https://github.com/Fission-AI/OpenSpec) change from proposal to merged PR, reviews finished work with hindsight, and writes risk-based manual test plans as an interactive runner. |
+| [`ship-this`](plugins/ship-this) | `ship-this`, `hindsight-refactor`, `verification-plan` | Takes a planned change (an [OpenSpec](https://github.com/Fission-AI/OpenSpec) change, a GitHub issue, a plan file or a description) to a merged PR, reviews finished work with hindsight, and writes risk-based manual test plans as an interactive runner. |
 
 ## Install
 
 ```
 /plugin marketplace add apmiller108/ai-skills
-/plugin install openspec-ship@ai-skills
+/plugin install ship-this@ai-skills
 ```
 
 From a local checkout (edits apply on `/reload-plugins`, no reinstall):
 
 ```
 claude plugin marketplace add ~/dev/ai-skills
-claude plugin install openspec-ship@ai-skills
+claude plugin install ship-this@ai-skills
 ```
 
 ## Module structure
 
 ```
 .claude-plugin/marketplace.json          marketplace manifest (lists the plugins)
-plugins/openspec-ship/
+plugins/ship-this/
 ├── .claude-plugin/plugin.json           plugin manifest
 ├── shared/agent-blocks.md               standing rules and report lines for agent prompts
 ├── shared/follow-ups.md                 what a follow-up records, and how they get filed
+├── shared/frameworks/                   one adapter per planning framework, picked by `framework`
+│   ├── openspec.md                      OpenSpec: openspec/changes/, apply and archive skills
+│   └── none.md                          an issue, a plan file or a description, via a local brief
 └── skills/
-    ├── openspec-ship/
+    ├── ship-this/
     │   ├── SKILL.md                     the orchestrator: menu, steps 0–7, commits, state file
     │   ├── references/
     │   │   ├── agent-prompts.md         prompt template per subagent, triage rubrics
     │   │   ├── baseline-check.md        was a failing spec already failing on the base?
-    │   │   └── config.md                every key of .claude/openspec-ship.yaml
+    │   │   └── config.md                every key of .claude/ship-this.yaml
     │   ├── scripts/usage.mjs            token usage per agent, from the session transcripts
     │   └── scripts/usage.test.mjs       its tests (node --test)
     ├── hindsight-refactor/
@@ -51,12 +54,13 @@ plugins/openspec-ship/
 ```
 
 `hindsight-refactor` and `verification-plan` work on their own for any branch or feature.
-`openspec-ship` reuses the first's prompt and rubric for its Refactor step, and the second's
-scripts and runner for the Full manual test.
+`ship-this` reuses the first's prompt and rubric for its Refactor step, and the second's
+scripts and runner for the Full manual test. All three read the framework adapter, so
+nothing else in them depends on how the project plans its changes.
 
 ```mermaid
 flowchart LR
-  subgraph ship_s["skills/openspec-ship"]
+  subgraph ship_s["skills/ship-this"]
     ship["SKILL.md<br/>orchestrator"]
     prompts["references/agent-prompts.md<br/>agent templates + rubrics"]
     config["references/config.md<br/>project config keys"]
@@ -69,6 +73,7 @@ flowchart LR
   end
   blocks["shared/agent-blocks.md"]
   fups["shared/follow-ups.md"]
+  fw["shared/frameworks/<br/>openspec.md · none.md"]
   subgraph vp_s["skills/verification-plan"]
     vp["SKILL.md"]
     build["scripts/build.mjs"]
@@ -76,7 +81,7 @@ flowchart LR
     smoke["scripts/smoke.cjs"]
   end
   subgraph ext["External"]
-    os["OpenSpec apply / archive skills"]
+    os["OpenSpec apply / archive skills<br/>(framework: openspec)"]
     imp["impeccable (optional)"]
     cr["built-in /code-review"]
     gh["gh CLI"]
@@ -89,13 +94,30 @@ flowchart LR
   ship -- "Refactor step" --> hrprompt & triage
   hr --> hrprompt & triage
   ship & hr --> blocks & fups
+  ship & hr & vp --> fw
   vp --> build --> runner
   smoke -. checks .-> runner
-  ship --> os & imp & cr & gh
+  fw --> os
+  ship --> imp & cr & gh
   runner -- "published as" --> art
 ```
 
-## openspec-ship
+## ship-this
+
+### What it ships
+
+The config's `framework` key says how the project plans its changes:
+
+- **`openspec`**: the change is a folder under `openspec/changes/`. Agent A implements it
+  with `openspec-apply-change`, and step 7 archives it with `openspec-archive-change`
+  before the merge.
+- **`none`**: the change is a GitHub issue (`#142`), a plan file in the repo, or a
+  description you give. The ship writes a short **brief** (goal, decisions, a task list) to
+  `.git/ship-this/<change>.brief.md` and shows it to you before it starts. Agents work from
+  the brief and tick its tasks, the PR closes the issue, and there's nothing to archive.
+
+Everything else in the pipeline is the same for both. Each framework is one file in
+`shared/frameworks/`, so adding another one (spec-kit, say) means writing one adapter.
 
 ### The agentic pipeline
 
@@ -117,7 +139,7 @@ in the PR and left to CI, which still has to be green.
 
 ```mermaid
 flowchart TD
-  start(["/openspec-ship #lt;change#gt;"]) --> cfg["0 · Config + prerequisites<br/>.claude/openspec-ship.yaml"]
+  start(["/ship-this #lt;change#gt;"]) --> cfg["0 · Config + prerequisites<br/>.claude/ship-this.yaml"]
   cfg --> menu{{"Choose pipeline<br/>(steps + manual test)"}}
   menu --> branch["1 · Branch off base"]
   branch --> apply["2 · Implement<br/>agent A"]:::opt
@@ -134,7 +156,7 @@ flowchart TD
   manual -- None --> merge
   runner --> results["Read results back<br/>(failures → fix agent C)"]
   light --> results
-  results --> merge["7 · Archive spec, CI green, merge"]
+  results --> merge["7 · CI green, finish (archive if OpenSpec), merge"]
   merge --> file{{"Offer to file follow-ups<br/>(only if there are any)"}}
   file --> done([merged])
 
@@ -148,10 +170,10 @@ steps drop out of the chain.</sub>
 
 | Step | Agent(s) | Edits? | What happens |
 |---|---|---|---|
-| Implement | **A** apply | yes | Runs `openspec-apply-change`, works through `tasks.md` (ticking a task only when its own check passed on the final code), reports LEARNINGS for the refactor step. |
+| Implement | **A** apply | yes | Works through the change's tasks (with `openspec-apply-change` under OpenSpec), ticking a task only when its own check passed on the final code, and reports LEARNINGS for the refactor step. |
 | Overdrive | **H** overdrive | yes, after you pick | Proposes 2–3 ambitious UI directions; you pick one (or none) and the same agent builds it. |
 | UX critique | **G1** design review ∥ **G2** detector | no | Two isolated assessments run in parallel; the orchestrator cross-checks and keeps only fixes a real user would notice. |
-| Refactor | **B** refactor | no | "Knowing what we know now": numbered STRUCTURAL / CODE findings, each with the risk of changing it and how to check that. Structural ones, and any that reverse a `design.md` decision, are shown to you before they're applied. |
+| Refactor | **B** refactor | no | "Knowing what we know now": numbered STRUCTURAL / CODE findings, each with the risk of changing it and how to check that. Structural ones, and any that reverse a recorded decision, are shown to you before they're applied. |
 | Polish | **I** polish | yes | Refinement within the existing design: spacing, states, token drift, copy fit. |
 | Design audit | **F** design audit | no | `impeccable audit` against the design doc, WCAG AA and the copy guide. |
 | Code review | **D** review | no | Built-in `/code-review` at effort `high` on the PR; only critical bugs the change caused are fixed, each with a regression test; other real ones become follow-ups. |
@@ -182,12 +204,13 @@ sequenceDiagram
   O->>O: commit, record tally for the PR body
 ```
 
-Verification tasks in `tasks.md` are tied to the code they ran on. Slow ones (full suite,
-performance, packaged build) run in step 4, any that a later fix could affect run again, and
-nothing is archived with one that's neither passed nor waived by you.
+Verification tasks (in `tasks.md`, or the brief) are tied to the code they ran on. Slow
+ones (full suite, performance, packaged build) run in step 4, any that a later fix could
+affect run again, and nothing is merged with one that's neither passed nor waived by you.
 
-An agent that departs from a recorded decision updates `design.md` in the same pass and
-reports it; step 7 checks each reported deviation before the change is archived.
+An agent that departs from a recorded decision updates the doc that records it (`design.md`,
+the plan file or the brief) in the same pass and reports it; step 7 checks each reported
+deviation before the merge.
 
 Work that's worth doing but doesn't belong in the change (a finding in untouched code, a
 spec that already failed, a manual failure the change didn't cause) is recorded as a
@@ -196,7 +219,7 @@ checked against the merged code and your existing issues, and one question asks 
 file. Nothing is filed without your pick, and on a public repo the issues say nothing the
 code and PR don't already show.
 
-Progress is kept in a state file at `.git/openspec-ship/<change>.md` (local, never
+Progress is kept in a state file at `.git/ship-this/<change>.md` (local, never
 committed), so a run that stops for days — waiting on a question or a manual test pass —
 resumes at the right step with the same pipeline.
 
@@ -206,7 +229,7 @@ which agent ran which step, and `usage.mjs` adds up their transcripts in `~/.cla
 To measure any session:
 
 ```
-node plugins/openspec-ship/skills/openspec-ship/scripts/usage.mjs --session <session-id> [--json]
+node plugins/ship-this/skills/ship-this/scripts/usage.mjs --session <session-id> [--json]
 ```
 
 ### Requirements
@@ -214,7 +237,7 @@ node plugins/openspec-ship/skills/openspec-ship/scripts/usage.mjs --session <ses
 | | |
 |---|---|
 | Claude Code ≥ 2.1.323 | the built-in `code-review` skill, and `${CLAUDE_SKILL_DIR}` in skills |
-| [OpenSpec](https://github.com/Fission-AI/OpenSpec) CLI, with `openspec init` run in the repo | provides `openspec-apply-change` and `openspec-archive-change` |
+| [OpenSpec](https://github.com/Fission-AI/OpenSpec) CLI, with `openspec init` run in the repo *(only with `framework: openspec`)* | provides `openspec-apply-change` and `openspec-archive-change` |
 | `gh`, authenticated | branch, PR, checks, merge |
 | [impeccable](https://github.com/pbakaus/impeccable) *(optional)* | enables the UI review steps: overdrive, critique, polish, design audit. `/plugin marketplace add pbakaus/impeccable` |
 | claude.ai artifacts *(optional)* | the Full manual test runner. Without them, the manual test is Light (PR checklist) or None |
@@ -224,32 +247,35 @@ installs a hook, and many repos already vendor it as a project skill.
 
 ### Project config
 
-Each repo gets a committed `.claude/openspec-ship.yaml` with its lint and test commands,
-where UI code lives, how to run and screenshot the app, which platforms to test on, and
-project rules every agent should follow. It also needs a `safety` block: how to run the
-app and the suites without touching your real data (`none` is fine, but you have to say
-so; a run stops without it). You don't write it by hand: on the first run the
-skill drafts it from `package.json`, CI config and `CLAUDE.md`, shows it to you, and
-commits it with the change. See
-[`references/config.md`](plugins/openspec-ship/skills/openspec-ship/references/config.md)
-for every key.
+Each repo gets a committed `.claude/ship-this.yaml` with its framework, its lint and test
+commands, where UI code lives, how to run and screenshot the app, which platforms to test
+on, and project rules every agent should follow. It also needs a `safety` block: how to run
+the app and the suites without touching your real data (`none` is fine, but you have to say
+so; a run stops without it). You don't write it by hand: on the first run the skill drafts
+it from `package.json`, CI config and `CLAUDE.md`, shows it to you, and commits it with the
+change. See
+[`references/config.md`](plugins/ship-this/skills/ship-this/references/config.md) for every
+key.
 
 ### Use
 
 ```
-/openspec-ship:openspec-ship add-settings-export
+/ship-this:ship-this add-settings-export
+/ship-this:ship-this #142
+/ship-this:ship-this docs/plans/export-settings.md
 ```
 
-or just ask: "ship the add-settings-export change".
+or just ask: "ship the add-settings-export change", or "ship issue 142".
 
 ## hindsight-refactor
 
 Reviews work that's already built and asks: knowing what we know now, what would we do
-differently? It runs on its own for an OpenSpec change, a branch, a PR or a described
-feature, and is what `openspec-ship` uses for its Refactor step.
+differently? It runs on its own for a planned change (an OpenSpec change, an issue or a
+plan file), a branch, a PR or a described feature, and is what `ship-this` uses for its
+Refactor step.
 
 It starts from what the build taught: your notes, the session that built it, or the
-learnings an `openspec-ship` run saved. A fresh agent that only reports reviews the diff and
+learnings a `ship-this` run saved. A fresh agent that only reports reviews the diff and
 the code around it, and every finding names a concrete cost, the risk of changing it and
 how to check that. The findings are triaged, you pick which to apply, and nothing is
 committed unless you ask. At the end it offers to file the follow-ups as issues.
@@ -257,7 +283,7 @@ committed unless you ask. At the end it offers to file the follow-ups as issues.
 ### Use
 
 ```
-/openspec-ship:hindsight-refactor add-settings-export
+/ship-this:hindsight-refactor add-settings-export
 ```
 
 or ask: "knowing what we know now, what would you change on this branch?"
@@ -267,8 +293,8 @@ or ask: "knowing what we know now, what would you change on this branch?"
 Writes a risk-based manual test plan: only the cases automation can't cover (real OS
 dialogs, packaged-build paths, cross-platform file behaviour, destructive one-shot flows),
 ordered so nothing destructive runs before the cases that need its data. It runs on its
-own for any OpenSpec change, branch or described feature, and is what `openspec-ship`
-uses for the Full manual test.
+own for any planned change, branch or described feature, and is what `ship-this` uses
+for the Full manual test.
 
 One plan JSON produces both outputs, so they never drift:
 
@@ -296,13 +322,13 @@ republishing, and Claude reads them back to gate the merge.
 ![The verification runner mid-run on the example settings-export plan: Linux tab, setup and first export case passed, the optional overwrite case in progress](docs/images/verification-runner.png)
 
 <sub>The runner built from
-[`examples/settings-export.plan.json`](plugins/openspec-ship/skills/verification-plan/examples/settings-export.plan.json),
+[`examples/settings-export.plan.json`](plugins/ship-this/skills/verification-plan/examples/settings-export.plan.json),
 a mock plan.</sub>
 
 ### Use
 
 ```
-/openspec-ship:verification-plan add-settings-export
+/ship-this:verification-plan add-settings-export
 ```
 
 or ask: "what do I need to test before shipping this branch?"

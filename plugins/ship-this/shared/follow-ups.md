@@ -1,7 +1,7 @@
 # Follow-ups
 
 A **follow-up** is work a run turned up that's worth doing but doesn't belong in the
-change. Used by `openspec-ship` and `hindsight-refactor`. No agent is needed for any of
+change. Used by `ship-this` and `hindsight-refactor`. No agent is needed for any of
 this: work from the entries.
 
 ## The entry

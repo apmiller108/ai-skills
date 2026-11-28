@@ -6,14 +6,14 @@ doesn't see this file.
 
 | Placeholder | Value |
 |---|---|
-| `<target>` | what is reviewed and where it's checked out, e.g. "the OpenSpec change `x` on branch `x`" |
+| `<target>` | what is reviewed and where it's checked out, e.g. "the change `x` on branch `x`" |
 | `<repo>` | `git rev-parse --show-toplevel` |
 | `<base>` | the commit or branch the work is compared with |
 | `<plan-docs>` | the files that record what was planned and decided, by path |
 | `<log>`, `<diff>` | commands: `git log --oneline <base>..HEAD` and `git diff <base>...HEAD`, unless the caller needs others |
 | `<learnings>` | what the build taught, verbatim |
 | `<rules>` | the config's `rules`, verbatim. With none, leave out "Project rules:" and it, and write "CLAUDE.md or AGENTS.md" for "the rules above, CLAUDE.md or AGENTS.md" |
-| `<standing-rules>`, `<removed-names>`, `<report-lines>` | the blocks in `shared/agent-blocks.md` at the plugin root |
+| `<standing-rules>`, `<removed-names>`, `<report-lines>` | the blocks in `shared/agent-blocks.md` at the plugin root, with `<doc-exclude>` from the adapter |
 
 A line marked `<if …>` is included only when the condition holds. Keep the report format
 and the word cap: they keep the caller's context small. Placeholders inside the report
@@ -24,7 +24,7 @@ Review, without editing, <target> in <repo>, with hindsight. Don't edit files an
 don't commit; report findings only. The ones that are accepted are applied later.
 
 The question is: knowing what we know now that it's built, what would we do
-differently? Building a feature always teaches something the proposal didn't know.
+differently? Building a feature always teaches something the plan didn't know.
 Your job is to find where the code still carries the shape of what we thought
 before we learned it, and say what to restructure so the next person to touch this
 code has an easier time.
