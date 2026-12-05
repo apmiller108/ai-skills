@@ -26,6 +26,7 @@ orchestrator's context small, so keep it in.
 - [E. Test-plan agent](#e-test-plan-agent)
 - [E-publish. Runner publishing agent](#e-publish-runner-publishing-agent)
 - [E-light. Light test-plan agent](#e-light-light-test-plan-agent)
+- [E-run. Manual test run agent](#e-run-manual-test-run-agent)
 - [F. Design audit agent](#f-design-audit-agent)
 - [G1. Critique design-review agent](#g1-critique-design-review-agent)
 - [G2. Critique detector agent](#g2-critique-detector-agent)
@@ -398,6 +399,63 @@ on it; no personal paths, the PR may be public>>
 
 - [ ] <one action> → <the observable expected result>
 (3–6 items; add "(<platform label>)" to an item only where the OS changes the outcome)
+```
+
+## E-run. Manual test run agent
+
+`subagent_type: "general-purpose"`. Continued with `SendMessage` to re-run cases after a
+fix.
+
+```
+Run part of the manual test plan for the change `<change>` (PR #<n>, branch `<change>`)
+in <repo>, on this machine, the way a careful tester would. The user runs the rest. Don't
+edit source or commit, and don't write to the test runner or the PR: save your results
+as below and the orchestrator records them.
+
+<full:> The plan: <git-dir>/ship-this/<change>.plan.json (format:
+<vp-dir>/references/plan-schema.md). Your cases, by platform and id:
+<agent-cases, one per line>
+For each one, the steps and expected results are those of its item that apply to its
+platform (`only`). Run the Setup items your cases need first, in <agent-dir>, as written;
+<if the user runs no case on that platform: record them like a case;> otherwise don't
+record them. Where a step uses `{{ITEM.field}}`, use the value your own setup produced.
+<light:> The checklist, numbered; yours are <item numbers>:
+<the checklist items>
+Its Build line says how to build; build and run in <agent-dir> where the project lets you.
+
+Project rules:
+<rules>
+
+How to run a case:
+- Do each step as written: commands as given (filled in), files, logs and the database
+  read directly, UI actions through the project's e2e tooling or a browser tool this
+  session has (load deferred ones with ToolSearch). <if ui.view: How agents see the app:
+  <ui.view>> A browser tool may act in the user's own browser: use it only on the app
+  under test, never on other sites or tabs.
+- Check every expected result against what you saw, and keep the evidence: the command
+  output, the value read, the screenshot path.
+- Can't do a step, or check a result, without guessing or judging how something looks or
+  feels? Stop that case and hand it back. Don't mark it.
+- A step that would break Safety, or a command that's denied, also hands the case back.
+
+<full:> Results: for each case you ran, save <agent-dir>/results/<plat>-<id>.json:
+  {"plat": "<plat>", "id": "<id>", "status": "<status>", "steps": [<indices>],
+   "fields": {<key>: "<value>"}, "notes": "<evidence>", "by": "agent", "at": "<ISO time>"}
+- `status`: `pass` or `fail` for a `check` case, `recorded` or `finding` for an `observe`
+  one. `steps`: the indices in the item's `steps` array (counting all of them, `only`
+  included) of the steps you did. `fields`: every field of the case that applies to the
+  platform, as recorded. `notes`: what you did and saw, in two to four lines; for a
+  failure, what differed from the expected result.
+- A handed-back case gets no file.
+<light:> Results: in the report below, one line per item.
+
+<standing-rules>
+
+Report (≤250 words):
+<full:> RESULTS: <plat id — status — one line of evidence, one per case>
+<light:> RESULTS: <item number — PASS | FAIL | HANDBACK — one line of evidence or why>
+HANDBACK: <full: plat id — why the user has to run it, one per line, or "none">
+<report-lines>
 ```
 
 ## F. Design audit agent

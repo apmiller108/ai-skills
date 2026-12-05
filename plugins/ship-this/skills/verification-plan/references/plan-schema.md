@@ -16,6 +16,7 @@ detail steps should have.
 - Exit criteria
 - Findings and run log
 - Rules that keep results intact
+- Result documents
 
 ## Top level
 
@@ -54,6 +55,7 @@ detail steps should have.
 
 - `id`: short and stable (`mac`, `win`, `linux`). Result docs are keyed `<plat>-<item>`.
 - `log`: shown under any step list that mentions a log.
+- `machine`: where the platform runs (`this machine`, or the user's other machine). `--outline` shows it; only cases on `this machine` can go to an agent.
 - `meta`: values pulled from item fields into the export header (build commit, CI run).
 
 One platform is fine; the switcher hides itself.
@@ -139,3 +141,7 @@ Results live in the artifact's store, keyed by `<plat>-<itemId>`, and survive re
 - Never renumber or reuse an item id. To retire a case, delete the item (its old results are simply ignored) and give any replacement a new id.
 - Never change `plan.id` or a platform `id` after the first publish.
 - Field keys (`k`) are stored too. Rename the label, not the key.
+
+## Result documents
+
+The runner writes one document per case and platform to `results/<plat>-<itemId>`: `{plat, id, status, steps, fields, notes, at}`, plus `finding` once the case is logged as one. `steps` holds indices into the item's whole `steps` array. A result an agent recorded also has `by: "agent"`; the runner shows it as "Run by agent", and drops `by` as soon as the tester changes anything in that result.

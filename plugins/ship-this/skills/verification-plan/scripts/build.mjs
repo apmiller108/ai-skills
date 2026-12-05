@@ -2,12 +2,14 @@
 // Build a verification plan's Markdown doc and interactive runner from one
 // plan JSON file, so the two never drift.
 //
-//   node build.mjs <plan.json> [--md <out.md>] [--html <out.html>] [--results <dir>] [--max-cases <n>] [--summary]
+//   node build.mjs <plan.json> [--md <out.md>] [--html <out.html>] [--results <dir>] [--max-cases <n>] [--summary] [--outline]
 //
 // --results reads docs saved by `ArtifactData list ... out_dir=<dir>` (the
 // results/ and findings/ collections) and fills the Markdown status cells.
 // --max-cases warns when the plan has more than n cases. Setup (section S) doesn't count.
 // --summary prints each case's recorded verdict, values and notes.
+// --outline prints each case's platforms, steps, expected results and fields,
+// for deciding which cases an agent can run.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -19,7 +21,7 @@ function isFlagValue(a) { const i = args.indexOf(a); return i > 0 && args[i - 1]
 const flag = n => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined }
 
 if (!planPath) {
-  console.error('usage: node build.mjs <plan.json> [--md out.md] [--html out.html] [--results dir] [--max-cases n] [--summary]')
+  console.error('usage: node build.mjs <plan.json> [--md out.md] [--html out.html] [--results dir] [--max-cases n] [--summary] [--outline]')
   process.exit(2)
 }
 const maxCases = args.includes('--max-cases') ? Number(flag('max-cases')) : Infinity
@@ -255,7 +257,7 @@ const counts = platIds.map(p => `${labelOf(p)} ${plan.items.filter(i => i.plats[
 console.log(`ok: ${plan.items.length} cases (${counts})${resultsDir ? `, ${Object.keys(results).length} results, ${newFindings.length} new findings` : ''}`)
 if (mdOut) console.log(`md:   ${mdOut}`)
 if (htmlOut) console.log(`html: ${htmlOut}`)
-if (!mdOut && !htmlOut && !args.includes('--summary')) console.log('(validated only; pass --md and/or --html to write files)')
+if (!mdOut && !htmlOut && !args.includes('--summary') && !args.includes('--outline')) console.log('(validated only; pass --md and/or --html to write files)')
 
 // --summary: one line per case and platform, then findings, for an
 // orchestrator that needs the verdicts without the whole Markdown doc.
@@ -268,7 +270,22 @@ if (args.includes('--summary')) {
     const r = results[`${p}-${id}`] || {}
     const vals = (i.fields || []).filter(f => (r.fields || {})[f.k]).map(f => `${f.k}=${cell(r.fields[f.k])}`).join('; ')
     const extra = [vals, r.notes && `notes: ${cell(r.notes)}`].filter(Boolean).join(' | ')
-    console.log(`${labelOf(p)} ${id} [${i.plats[p]}] ${r.status || 'open'}${r.at ? ' ' + r.at : ''}${extra ? ' — ' + extra : ''}`)
+    console.log(`${labelOf(p)} ${id} [${i.plats[p]}] ${r.status || 'open'}${r.by ? ' by ' + r.by : ''}${r.at ? ' ' + r.at : ''}${extra ? ' — ' + extra : ''}`)
   }
   newFindings.forEach(f => console.log(`finding ${f.n}${f.ref ? ` (${f.ref})` : ''}: ${cell(f.title)} — ${cell(f.body)}`))
+}
+
+// --outline: the plan's cases without the prose, so an orchestrator can tell
+// which ones an agent could run. Platform ids, not labels, and where each runs.
+if (args.includes('--outline')) {
+  const where = p => { const x = plan.platforms.find(q => q.id === p); return x.machine ? ` (${x.machine})` : '' }
+  const only = x => x.only ? ` [only ${[].concat(x.only).join(', ')}]` : ''
+  console.log(`platforms: ${platIds.map(p => p + where(p)).join('; ')}`)
+  for (const i of plan.items) {
+    const plats = Object.entries(i.plats).map(([p, r]) => `${p}=${r}`).join(', ')
+    console.log(`\n${i.id} ${i.type} [${plats}] ${cell(i.title)}`)
+    ;(i.steps || []).forEach((st, n) => console.log(`  step ${n}${only(st)}: ${cell(refNames(st.t))}${st.cmd ? ` | cmd: ${cell(refNames(st.cmd))}` : ''}`))
+    ;(i.expect || []).forEach(e => console.log(`  expect${typeof e === 'string' ? '' : only(e)}: ${cell(refNames(typeof e === 'string' ? e : e.t))}`))
+    ;(i.fields || []).forEach(f => console.log(`  field ${f.k}${only(f)}: ${f.kind || 'text'}${f.opts ? ` (${f.opts.join(' / ')})` : ''} ${cell(f.label)}`))
+  }
 }
