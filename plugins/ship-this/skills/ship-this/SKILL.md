@@ -89,7 +89,7 @@ didn't create.
   ```
 
   The skill directory is two levels up from that file (`<dir>/reference/critique.md`).
-  Record it as `impeccable-dir:`. If nothing is found, leave the UI review question out
+  Record it as `impeccable-dir:`. If nothing is found, leave the UI questions out
   of the menu and tell the user in one line that installing impeccable
   (`/plugin marketplace add pbakaus/impeccable`) enables it.
 - **Artifact and ArtifactData tools** (optional). Without them, offer only Light and None
@@ -218,9 +218,13 @@ very roughly a quarter to a half of it, `low` a tenth or less. They come from on
 one model. That run didn't include Overdrive, UX critique, Polish or Light, so their tiers
 are unmeasured guesses from what the agents do; keep "unmeasured" in those options.
 
-Ask all three questions in the same call. Pipeline and UI review are `multiSelect:
-true`; Manual test is single select. Leave the UI question out when the change has no
-UI.
+Ask all the questions in the same call. Pipeline, UI build and UI finish are
+`multiSelect: true`; Manual test is single select. Leave both UI questions out when the
+change has no UI.
+
+The UI steps are split over two questions because a question holds at most four options,
+and each needs a `None` the user can select instead of typing it. `None` picked alongside
+a step means nothing: run the steps that were picked.
 
 - **Pipeline** (header `Pipeline`): "Which steps should run for `<change>`? Branch, PR
   and merge always run; specs run after every step that changes code."
@@ -231,8 +235,8 @@ UI.
     are shown to you before they're applied. Cost: medium.
   - `Code review`: the built-in `/code-review` skill at effort `high` on the open PR;
     critical bugs get fixed. Cost: medium.
-- **UI review** (header `UI review`): "This change touches the UI. Which design steps
-  should run?"
+- **UI build** (header `UI build`): "This change touches the UI. Which design steps
+  should run while it's built?"
   - `Overdrive`: impeccable overdrive, right after implementing. It proposes 2–3
     ambitious directions for the new UI, you pick one (or none), and it builds it.
     Cost: medium to high (unmeasured; it builds and runs the app), low if you pick none.
@@ -240,12 +244,16 @@ UI.
     refactor, so later steps review the critiqued code. Only high-impact fixes for
     likely situations get applied, picked automatically. Cost: medium (unmeasured;
     two agents, one running the app, plus fixes).
+  - `None`: neither of these. Cost: none.
+- **UI finish** (header `UI finish`): "Which design steps should run after the
+  refactor?"
   - `Polish`: impeccable polish after refactor: a final refinement pass on the changed
     UI, no redesign. Cost: medium (unmeasured; one agent that edits and runs the
     app).
   - `Design audit`: impeccable audit (design doc tokens, WCAG AA, copy guide), last, as
     the check on everything above. Cost: low, more if it finds things to fix (the pilot's
     had none).
+  - `None`: neither of these. Cost: none.
 - **Manual test** (header `Manual test`): "How should `<change>` be tested by hand before
   merge?"
   - `Full`: an interactive test runner (claude.ai artifact) with a tab per platform in
@@ -269,7 +277,7 @@ implement → overdrive → critique → refactor → polish → audit → [PR] 
 ```
 
 Record it as `pipeline:` and `manual-plan:` in the state file. If the UI guess was wrong
-(UI files show up after apply, or none do), say so in one line: ask the UI question then,
+(UI files show up after apply, or none do), say so in one line: ask the UI questions then,
 or record the UI steps as `skipped (no UI changes)`.
 
 ## Denied commands and leftovers
