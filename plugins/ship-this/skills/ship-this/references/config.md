@@ -134,7 +134,7 @@ commits:
 | `commands.test_paths`, `commands.full_specs` | `<paths>` and `<specs>` become the spec files: agent A (`test_paths`), and the baseline check on a failing gate. Without them the whole suite runs |
 | `safety` | pasted into every agent prompt (in `<standing-rules>`); the orchestrator's own gates and app runs; the steps agents E and E-light and `verification-plan` write for the user; `hindsight-refactor`'s review and gate |
 | `commands.full`, `full_after_changes_in` | the pre-PR gate, and re-runs after later fixes |
-| `ui.*` | the menu (UI review question), agents F, G1, G2, H, I |
+| `ui.*` | the menu (UI build and UI finish questions), agents F, G1, G2, H, I |
 | `manual_test.*` | agent E, and the `verification-plan` skill |
 | `rules` | pasted into every agent prompt as `<rules>`, `hindsight-refactor`'s included |
 | `critical` | the code review rubric |

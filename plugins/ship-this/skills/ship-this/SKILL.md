@@ -1,6 +1,6 @@
 ---
 name: ship-this
-description: Take a planned change from plan to merged PR. The plan is an OpenSpec change, a GitHub issue, a plan file or a description, depending on the project's `framework` setting. It opens with a menu where the user toggles the pipeline steps (implement, overdrive, UX critique, refactor, polish, design audit, code review) and picks the manual test plan (full interactive runner, light PR checklist, or none); the specs run automatically after every step that changes code. Then it branches off the base branch, runs the chosen steps, opens the PR, delivers the chosen manual test plan and reads its results back, and finishes and merges once they pass. Heavy phases run in subagents so the main context stays small. Use this whenever the user wants to "ship", "ship this", "apply and PR", "implement and open a PR for", or "take through to merge" a change, issue or plan, or names a change from `openspec/changes/` or an issue and wants it built end to end, even if they don't say "ship". Also use it to resume a change already partway through this flow (branch exists, PR open, waiting on manual testing).
+description: Take a planned change from plan to merged PR. The plan is an OpenSpec change, a GitHub issue, a plan file or a description, depending on the project's `framework` setting. It opens with a menu where the user toggles the pipeline steps (implement, overdrive, UX critique, refactor, polish, design audit, code review) and picks the manual test plan (full interactive runner, light PR checklist, or none); the specs run automatically after every step that changes code. Then it branches off the base branch, runs the chosen steps, opens the PR, delivers the chosen manual test plan (an agent runs the cases it can, if the user wants) and reads its results back, and finishes and merges once they pass. Heavy phases run in subagents so the main context stays small. Use this whenever the user wants to "ship", "ship this", "apply and PR", "implement and open a PR for", or "take through to merge" a change, issue or plan, or names a change from `openspec/changes/` or an issue and wants it built end to end, even if they don't say "ship". Also use it to resume a change already partway through this flow (branch exists, PR open, waiting on manual testing).
 ---
 
 # Ship this
@@ -89,7 +89,7 @@ didn't create.
   ```
 
   The skill directory is two levels up from that file (`<dir>/reference/critique.md`).
-  Record it as `impeccable-dir:`. If nothing is found, leave the UI review question out
+  Record it as `impeccable-dir:`. If nothing is found, leave the UI questions out
   of the menu and tell the user in one line that installing impeccable
   (`/plugin marketplace add pbakaus/impeccable`) enables it.
 - **Artifact and ArtifactData tools** (optional). Without them, offer only Light and None
@@ -123,6 +123,8 @@ state file at `$(git rev-parse --git-dir)/ship-this/<change>.md`. It lives insid
 step: 4-pr            # last step completed: 1-branch, 2-apply, 2a-overdrive, 2b-critique, 3-refactor, 3a-polish, 3b-design … 7-merged
 pipeline: implement, overdrive, critique, refactor, polish, audit, review   # the steps the user chose
 manual-plan: full     # full | light | none
+manual-runner: agent+me   # agent | agent+me | me; set in step 6
+agent-cases: linux A1, linux A3, linux SL1   # the agent's cases (item numbers for light)
 sessions:             # every session this ship ran in, from when it started there
 - 1f0c…-session-id since 2026-01-31T09:00:00Z
 agents:               # one line per agent: <step> <letter> <agent id> <session id>
@@ -218,9 +220,13 @@ very roughly a quarter to a half of it, `low` a tenth or less. They come from on
 one model. That run didn't include Overdrive, UX critique, Polish or Light, so their tiers
 are unmeasured guesses from what the agents do; keep "unmeasured" in those options.
 
-Ask all three questions in the same call. Pipeline and UI review are `multiSelect:
-true`; Manual test is single select. Leave the UI question out when the change has no
-UI.
+Ask all the questions in the same call. Pipeline, UI build and UI finish are
+`multiSelect: true`; Manual test is single select. Leave both UI questions out when the
+change has no UI.
+
+The UI steps are split over two questions because a question holds at most four options,
+and each needs a `None` the user can select instead of typing it. `None` picked alongside
+a step means nothing: run the steps that were picked.
 
 - **Pipeline** (header `Pipeline`): "Which steps should run for `<change>`? Branch, PR
   and merge always run; specs run after every step that changes code."
@@ -231,8 +237,8 @@ UI.
     are shown to you before they're applied. Cost: medium.
   - `Code review`: the built-in `/code-review` skill at effort `high` on the open PR;
     critical bugs get fixed. Cost: medium.
-- **UI review** (header `UI review`): "This change touches the UI. Which design steps
-  should run?"
+- **UI build** (header `UI build`): "This change touches the UI. Which design steps
+  should run while it's built?"
   - `Overdrive`: impeccable overdrive, right after implementing. It proposes 2–3
     ambitious directions for the new UI, you pick one (or none), and it builds it.
     Cost: medium to high (unmeasured; it builds and runs the app), low if you pick none.
@@ -240,12 +246,16 @@ UI.
     refactor, so later steps review the critiqued code. Only high-impact fixes for
     likely situations get applied, picked automatically. Cost: medium (unmeasured;
     two agents, one running the app, plus fixes).
+  - `None`: neither of these. Cost: none.
+- **UI finish** (header `UI finish`): "Which design steps should run after the
+  refactor?"
   - `Polish`: impeccable polish after refactor: a final refinement pass on the changed
     UI, no redesign. Cost: medium (unmeasured; one agent that edits and runs the
     app).
   - `Design audit`: impeccable audit (design doc tokens, WCAG AA, copy guide), last, as
     the check on everything above. Cost: low, more if it finds things to fix (the pilot's
     had none).
+  - `None`: neither of these. Cost: none.
 - **Manual test** (header `Manual test`): "How should `<change>` be tested by hand before
   merge?"
   - `Full`: an interactive test runner (claude.ai artifact) with a tab per platform in
@@ -269,7 +279,7 @@ implement → overdrive → critique → refactor → polish → audit → [PR] 
 ```
 
 Record it as `pipeline:` and `manual-plan:` in the state file. If the UI guess was wrong
-(UI files show up after apply, or none do), say so in one line: ask the UI question then,
+(UI files show up after apply, or none do), say so in one line: ask the UI questions then,
 or record the UI steps as `skipped (no UI changes)`.
 
 ## Denied commands and leftovers
@@ -632,9 +642,11 @@ automation can't, to `$(git rev-parse --git-dir)/ship-this/<change>.plan.json` (
 the state file, so it survives across sessions), builds the runner HTML to
 `<out>/<change>-test.html`, and smoke-tests it.
 
-Then spawn the **publishing agent** (E-publish in the reference). Don't read or publish the
-HTML yourself: the Artifact tool requires reading the whole page, which would stay in your
-context until the merge.
+Then settle who runs which cases ("Who runs the plan", below), and spawn the **publishing
+agent** (E-publish in the reference). Don't read or publish the HTML yourself: the
+Artifact tool requires reading the whole page, which would stay in your context until the
+merge. If the agent runs cases, spawn agent E-run alongside it, in the same response; its
+results go into the runner's store once both are back.
 
 - `published`: put the URL in the plan JSON as `artifactUrl` and in the state file as
   `test-plan:`.
@@ -645,7 +657,9 @@ context until the merge.
   fixes the plan first.
 
 Give the user the link and the agent's outline (case ids and titles, build to test, any
-CUT cases), and **stop**. The runner has a tab per configured platform, and the branch
+CUT cases, and which cases are theirs and which the agent ran, with the agent's tally),
+and **stop**. With `manual-runner: agent`, there's nothing for them to run: read the
+results back as below, and ask for their go-ahead. The runner has a tab per configured platform, and the branch
 must be pushed before a second machine can check it out. Every machine needs a browser
 signed in to claude.ai; without it, results stay in that browser's local storage and you
 can't read them back. Don't post the plan on the PR. Don't finish or merge until the
@@ -684,7 +698,8 @@ decides:
 
 **Failures:** give the fix agent the failing cases' ids, steps and the tester's notes
 verbatim. Run the gate, commit (`Fixes <what> found in manual testing`), push, and tell the
-user which cases to re-run. They re-mark those cases in the same runner. If a fix needs a
+user which cases to re-run. They re-mark those cases in the same runner. A case the agent
+failed goes back to the agent instead ("Who runs the plan"). If a fix needs a
 new case, have the test-plan agent append it with a **new** id (never renumber or reuse
 one; results are keyed by id), rebuild, and have a new publishing agent republish it to
 `artifactUrl`. The scratchpad is per session, so on a resumed session rebuild the HTML
@@ -700,16 +715,74 @@ this step instead of the short plan.
 Spawn the **light test-plan agent** (E-light in the reference). It sends back a
 `## Manual verification` section: 3–6 unchecked `- [ ]` items (plus any must-include ones),
 each one action and its expected result, covering only what automation can't. The lines
-before that heading are for you: act on them, and leave them out of the PR. Edit the PR body (step
-4): add the section, from its heading down, above the attribution line, and set the
-**Manual test:** line to `light checklist in this PR`. Give the user the PR link, and
-**stop**.
+before that heading are for you: act on them, and leave them out of the PR. Settle who
+runs which items ("Who runs the plan", below). Edit the PR body (step 4): add the section,
+from its heading down, above the attribution line, and set the **Manual test:** line to
+`light checklist in this PR`. If the agent runs items, spawn agent E-run now and tick its
+passes as that section says. Give the user the PR link and the numbers of the items that
+are theirs, and **stop**. With `manual-runner: agent`, ask for their go-ahead instead.
 
 When the user says they've tested, fetch the body (step 4) and read the section from the
 file: `sed -n '/^## Manual verification/,/^## /p' <file>`. It passes when it has items and
 no `- [ ]` is left. An item the user reports as failing is handled as in the two "Failures"
 paragraphs above; the user re-ticks it after the fix, or once it's recorded as a follow-up.
-Tally: `manual: light, 5/5 checked`.
+Tally: `manual: light, 5/5 checked` (`5/5 checked, 3 by the agent` when it ran some).
+
+### Who runs the plan
+
+Some cases an agent can run on this machine; others need the user. Once the plan is
+written (the plan JSON for Full, the checklist for Light), sort its cases, then ask.
+
+**Sort.** For Full, print the plan compactly rather than reading the JSON:
+`node <vp-dir>/scripts/build.mjs $PLAN --outline`. For Light, the items are in agent
+E-light's report. A case (one case on one platform; for Light, one item) is the agent's
+only if all of these hold:
+
+- Its platform's `machine` in `manual_test.platforms` is `this machine`. Light items run
+  here unless they name another platform.
+- Every step is something an agent can do here, under `safety`: a command, a file, log or
+  database check, an HTTP call, or a UI action through the project's e2e tooling or a
+  browser tool this session has (`ui.view` says how agents see the app). A native OS
+  dialog (save, open, print, permission prompts) counts only when `ui.view` says the
+  tooling handles those; otherwise the case is the user's.
+- Every expected result can be checked by those means: text, values, files, exit codes,
+  an element's presence or state. A judgment of how something looks, reads or feels, or
+  whether it's fast enough to the eye, is the user's.
+- It needs nothing only the user has: their real data, credentials, a device, a signing
+  certificate, a second machine, or a decision (an `observe` case with a `select` field
+  for one).
+
+Setup items (section `S`) aren't sorted on their own: the agent runs the ones its cases
+need, in its own folder. It records them in the runner only when the user runs no case on
+that platform; otherwise the user's setup is the one the runner keeps.
+
+**Ask** with one `AskUserQuestion` (header `Who tests`), single select: "Who should run
+the manual test plan for `<change>`?". Each option's description lists the cases it gives
+each side, by id and title, and says why the user's cases need them (a few words each).
+
+- Every case is the agent's: `Agent (Recommended)` and `Me only`.
+- Some are: `Agent and me (Recommended)` and `Me only`.
+- None are: don't ask. Say in one line that every case needs the user, and why.
+
+Record `manual-runner:` (`agent`, `agent+me` or `me`) and `agent-cases:` (`<platform> <id>`
+per case, or the item numbers for Light) in the state file. With `me`, carry on as before.
+
+**Run.** Spawn agent E-run (the reference) with its cases, the plan JSON or the checklist,
+and `<agent-dir>`. It never writes the store or the PR itself.
+
+- Full: it saves one result per case as `<agent-dir>/results/<plat>-<id>.json`. Once the
+  runner is published, `ArtifactData` `list` on `results` (as in "Reading results back"),
+  then write them in one `batch` with `file_path` entries, `op: "set"`. A case that already
+  has a result: leave it if it isn't `by: "agent"` (the user has marked it; say so), and
+  otherwise `get` it and pin the write with its `version`.
+- Light: it reports each item as PASS, FAIL or HANDBACK with one line of evidence. In the
+  PR body, turn each PASS into `- [x] <item> (agent: <evidence>)`. The PR may be public:
+  leave out paths and data the evidence shouldn't carry.
+
+Its HANDBACK cases (it couldn't run them after all) go to the user: say which and why. Its
+failures are handled as in "Failures" above; after the fix, continue the same E-run agent
+with `SendMessage` for just those cases, and write their results the same way. Settle the
+agent's failures before handing the plan to the user, so they test the fixed build.
 
 ## 7. Finish and merge
 
@@ -774,7 +847,7 @@ Commits: <n> (<subjects>)
 Pipeline: <selected steps>
 Overdrive: <direction>   Critique: <tally>   Refactor: <tally>   Polish: <tally>
 Design: <tally>   Review: <tally>   Manual: <tally>
-Test plan: <runner url (full), "PR checklist" (light), or "none">
+Test plan: <runner url (full), "PR checklist" (light), or "none">; run by <agent, agent and you, or you>
 Denied: <command and what was decided, one per line; leave out if none>
 Verification: <n>/<m> ticked; <open or waived ones>
 Already failing: <pre-existing and flaky specs, and what CI says; leave out if none>

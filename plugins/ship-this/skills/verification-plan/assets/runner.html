@@ -115,6 +115,7 @@ h2 { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: v
 .chip.req { background: var(--accent-soft); color: var(--accent); }
 .chip.prior { background: var(--pass-soft); color: var(--pass); }
 .chip.type-observe { background: var(--obs-soft); color: var(--obs); }
+.chip.agent { background: var(--obs-soft); color: var(--obs); }
 button.chip:hover { outline: 1px solid var(--ink-3); }
 .note { border-left: 3px solid var(--obs); background: var(--obs-soft); padding: 10px 14px; border-radius: 0 8px 8px 0; font-size: 14px; }
 .note.info { border-color: var(--accent); background: var(--accent-soft); }
@@ -296,6 +297,8 @@ function updateResult(plat, id, patch) {
   const k = rkey(plat, id)
   const cur = Object.assign({ plat, id }, data.results[k] || {})
   Object.assign(cur, patch, { at: new Date().toISOString() })
+  // An agent's result becomes the tester's once they change anything in it.
+  delete cur.by
   data.results[k] = cur
   queueWrite('results', k, cur)
 }
@@ -421,6 +424,7 @@ function renderItem() {
     <div class="chips">
       <span class="chip ${item.plats[plat] === 'req' ? 'req' : ''}">${item.plats[plat] === 'req' ? 'Required' : 'Optional'}${PLAT_IDS.length > 1 ? ' on ' + esc(PLATS[plat]) : ''}</span>
       <span class="chip type-${item.type}">${item.type === 'observe' ? 'Record observations' : 'Pass / fail'}</span>
+      ${r.by === 'agent' ? `<span class="chip agent" title="An agent ran this case; its evidence is in Notes. Change anything to make the result yours.">Run by agent</span>` : ''}
       ${item.prior && item.prior[plat] ? `<span class="chip prior">Earlier: ${esc(item.prior[plat])}</span>` : ''}
       ${(item.risks || []).map(k => `<span class="chip" title="${esc(RISKS[k])}">${esc(k)}</span>`).join('')}
     </div>`
@@ -551,7 +555,7 @@ function buildExport(only) {
     for (const i of list) {
       const r = res(p, i.id)
       const f = fieldsFor(i, p).filter(fd => (r.fields || {})[fd.k]).map(fd => `${fd.label}: ${r.fields[fd.k]}`).join('; ')
-      const st = r.status ? LABEL[r.status] : ((r.steps || []).length ? 'in progress' : '')
+      const st = (r.status ? LABEL[r.status] : ((r.steps || []).length ? 'in progress' : '')) + (r.by === 'agent' ? ' (agent)' : '')
       out += `| ${i.id} | ${cell(i.title)} | ${i.plats[p] === 'req' ? '●' : '○'} | ${st}${r.finding ? ` → finding ${r.finding}` : ''} | ${cell(f)} | ${cell(r.notes)} |\n`
     }
   }
