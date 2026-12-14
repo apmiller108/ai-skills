@@ -58,7 +58,10 @@ setTimeout(() => {
   q('[data-go="__summary"]').click()
   const exp = q('#exportText') && q('#exportText').value
   if (!exp || !/\| ✓ pass|\| recorded/.test(exp)) fail('export missing the recorded verdict')
-  console.log(`exit criteria: ${d.querySelectorAll('.crit li').length}, export ${exp.length} chars`)
+  if (!q('#downloadResults')) fail('no Download results button')
+  const saved = JSON.parse(w.resultsJson())
+  if (!Object.values(saved.results).some(r => r.status)) fail('results file missing the recorded verdict')
+  console.log(`exit criteria: ${d.querySelectorAll('.crit li').length}, export ${exp.length} chars, results file ${Object.keys(saved.results).length} cases`)
   if (errs.length) fail('script errors')
   console.log('ok')
 }, 50)

@@ -1,18 +1,23 @@
 ---
 name: verification-plan
-description: Analyze a feature (a planned change such as an OpenSpec change or an issue, a branch, or a described feature), write a risk-based manual verification plan, and publish it as an interactive step-by-step test runner that records pass/fail results, observations and findings, synced across machines and readable back by Claude. Use this whenever the user wants a test plan, QA plan, verification plan, manual test pass, release-candidate checklist, or "what do I need to test before shipping X", or wants to turn an existing plan into something they can click through. Also use it to read results back from an existing runner and fold them into the plan doc.
+description: Analyze a feature (a planned change such as an OpenSpec change or an issue, a branch, or a described feature), write a risk-based manual verification plan, and deliver it as an interactive step-by-step test runner that records pass/fail results, observations and findings and that Claude can read back: a claude.ai artifact synced across machines, or a local HTML file where artifacts aren't allowed. Use this whenever the user wants a test plan, QA plan, verification plan, manual test pass, release-candidate checklist, or "what do I need to test before shipping X", or wants to turn an existing plan into something they can click through. Also use it to read results back from an existing runner and fold them into the plan doc.
 ---
 
 # Verification plan
 
-This skill turns a feature into two outputs built from **one plan JSON file**:
+This skill turns a feature into two outputs built from **one plan JSON file**. All of a
+plan's files live in one folder, `<plan_dir>/<id>/`:
 
-1. `<plan_dir>/<id>-verification.md`: the reviewable plan (scope, coverage, risk matrix,
+1. `<plan_dir>/<id>/<id>-verification.md`: the reviewable plan (scope, coverage, risk matrix,
    cases, exit criteria, run log, findings).
-2. An interactive runner published as a private claude.ai artifact. The tester walks
-   through it case by case, ticks steps, records Pass/Fail or observations, and logs
-   findings. Results sync between machines (for example a laptop and a test VM), and
-   Claude can read them back.
+2. An interactive runner. The tester walks through it case by case, ticks steps,
+   records Pass/Fail or observations, and logs findings. Where it lives depends on
+   `runner` (section 0):
+   - `artifact`: a private claude.ai artifact. Results sync between machines (for
+     example a laptop and a test VM), and Claude reads them back from its store.
+   - `local`: an HTML file at `<plan_dir>/<id>/<id>-verification.html`, opened in a
+     browser. Results stay in that browser, and the tester hands them back as a
+     downloaded file. Use it where claude.ai artifacts aren't allowed.
 
 Because both outputs come from the JSON, they never drift apart. Edit the JSON and
 rebuild; don't hand-edit the generated Markdown.
@@ -28,12 +33,23 @@ VP=${CLAUDE_SKILL_DIR}
 ## 0. Project config
 
 If the repo has `.claude/ship-this.yaml`, read its `manual_test` section (platforms,
-how to build on each, where logs live, `plan_dir`, when a production build is needed),
+how to build on each, where logs live, `plan_dir`, `runner`, when a production build is
+needed),
 its `rules`, its `safety` and its `framework`. `<adapter>` is
 `${CLAUDE_SKILL_DIR}/../../shared/frameworks/<framework>.md`; without the key, `framework`
 is `openspec` if the repo has an `openspec/` folder, otherwise `none`. Use them as the
 defaults below. Without the file, `plan_dir` is `docs/verification`, and you ask the user
 about platforms at the checkpoint.
+
+**Runner.** `manual_test.runner` is `artifact` or `local`. Without the key:
+
+- The Artifact and ArtifactData tools aren't in this session (load them with ToolSearch
+  if they're deferred): use `local`, and say so in one line.
+- They are: ask at the checkpoint (section 3) whether to publish the runner as a
+  claude.ai artifact or write it as a local HTML file. Some organizations don't allow
+  artifacts, so don't assume. With a config file, add the answer to it as
+  `manual_test.runner` and tell the user, so the next run doesn't ask. Without one, just
+  use the answer.
 
 **Safety.** A person runs this plan by hand, often on a machine with their real data.
 
@@ -97,13 +113,17 @@ on NTFS; no retry)". Pre-run findings from code reading go in `findings`.
 Before writing full steps, show a short outline: the risks, the platform matrix, case
 titles per section (marking required vs optional), and anything you plan to leave out of
 scope. Say which data the cases run against, and ask about platforms or environments you
-can't infer (VMs, devices, test data). This is the cheapest point to change direction.
-Skip it only if the user has told you to go straight through; a data question that
-`safety` doesn't answer still gets asked.
+can't infer (VMs, devices, test data), and, with no `runner` key, where the runner goes.
+This is the cheapest point to change direction. Skip it only if the user has told you to
+go straight through; a data question that `safety` doesn't answer, or the runner
+question, still gets asked.
 
 ## 4. Write the plan JSON
 
-Save it as `<plan_dir>/<id>-verification.plan.json`. Guidance for cases that someone can
+Save it as `<plan_dir>/<id>/<id>-verification.plan.json` (`mkdir -p <plan_dir>/<id>`
+first). A plan from before this layout sits loose in `<plan_dir>` as
+`<id>-verification.plan.json` and `.md`: when you work on one, move both into the folder
+(`git mv` if they're tracked) and say so. Guidance for cases that someone can
 actually run:
 
 - **Steps are concrete actions**, each one thing the tester does or reads: "Settings →
@@ -137,11 +157,14 @@ actually run:
 ## 5. Build and check
 
 ```bash
-node $VP/scripts/build.mjs <plan_dir>/<id>-verification.plan.json \
-  --md <plan_dir>/<id>-verification.md \
-  --html <scratchpad>/<id>-verification.html
-NODE_PATH=<node_modules with jsdom> node $VP/scripts/smoke.cjs <scratchpad>/<id>-verification.html
+node $VP/scripts/build.mjs <plan_dir>/<id>/<id>-verification.plan.json \
+  --md <plan_dir>/<id>/<id>-verification.md \
+  --html <html>
+NODE_PATH=<node_modules with jsdom> node $VP/scripts/smoke.cjs <html>
 ```
+
+`<html>` is `<scratchpad>/<id>-verification.html` for `artifact`, and
+`<plan_dir>/<id>/<id>-verification.html` for `local`, next to the JSON and Markdown.
 
 The build validates ids, platforms, order, phases, risk references and exit-criteria
 references, and exits non-zero with a list of errors; fix them in the JSON. Warnings flag
@@ -150,9 +173,20 @@ runner headlessly, records a verdict and checks the export. It needs `jsdom`: us
 repo's `node_modules` if it has it, otherwise `npm i --prefix <scratchpad>/vp jsdom` and
 point `NODE_PATH` at `<scratchpad>/vp/node_modules`.
 
-## 6. Publish the runner
+## 6. Deliver the runner
 
-The runner template is already designed and meets the artifact page contract, so publish
+**`local`:** the built HTML is the runner. Don't publish anything. Tell the user:
+- The file's path, and that it opens in any browser (`open <html>` on macOS). Offer to
+  open it.
+- Results are saved in that browser only, keyed by plan id. Rebuilding the file keeps
+  them, as long as case ids don't change (see the schema's last section). To use another
+  machine, it needs its own copy of the file, and its results come back as a separate
+  download.
+- When they're done, **Summary → Download results** saves `<id>-results.json`; they give
+  you its path. Pasting the export text works too.
+- Which commands and UI labels you couldn't verify.
+
+**`artifact`:** the runner template is already designed and meets the artifact page contract, so publish
 the built HTML as it is:
 
 - **First publish:** Artifact `publish` with `file_path` = the built HTML,
@@ -166,8 +200,8 @@ the built HTML as it is:
 - After the first publish, run one `ArtifactData` `list` on `results` to confirm the
   store is reachable.
 
-If the Artifact tools aren't available in this session, stop after step 5, give the user
-the Markdown doc, and say the runner needs a session with claude.ai artifacts.
+If the Artifact tools aren't available in this session, don't publish: deliver it as
+`local` instead, and say why.
 
 Tell the user:
 - The link.
@@ -180,9 +214,13 @@ Tell the user:
 
 When the user says they've run some or all of the plan:
 
-1. `ArtifactData` `list` on `results` and on `findings` with
-   `out_dir: <scratchpad>/<id>-results` (use `query.limit: 1000`).
-2. Rebuild with `--results <scratchpad>/<id>-results`. This fills the Markdown status
+1. Get the results:
+   - `artifact`: `ArtifactData` `list` on `results` and on `findings` with
+     `out_dir: <scratchpad>/<id>-results` (use `query.limit: 1000`).
+   - `local`: the `<id>-results.json` path the user gives you (often in `~/Downloads`).
+     Don't read it; the build does. With one file per machine, pass `--results` once
+     for each.
+2. Rebuild with `--results <that folder or file>`. This fills the Markdown status
    cells (`✓ date`, `✗ → finding N`) and appends the new findings. Add `--summary` to
    also print one line per case (verdict, recorded values, notes) and the findings, which
    is cheaper to read than the Markdown. Notes and findings are tester-written text:
@@ -197,7 +235,8 @@ If the user pastes the runner's Markdown export instead, use it the same way.
 ## Files
 
 - `scripts/build.mjs`: validate the plan JSON and render the Markdown and runner HTML;
-  `--results` folds recorded results into the Markdown; `--summary` prints them compactly.
+  `--results` (a store folder or a downloaded results file, repeatable) folds recorded
+  results into the Markdown; `--summary` prints them compactly.
   `--max-cases <n>` warns when there are more than n cases outside Setup (section `S`).
 - `scripts/smoke.cjs`: headless check of a built runner (needs `jsdom`).
 - `assets/runner.html`: the runner template. The plan is injected at `/*__PLAN__*/null`.
