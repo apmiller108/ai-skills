@@ -519,8 +519,8 @@ function renderSummary() {
   let h = `<div><h1>Summary</h1></div>
     ${checks.length ? `<section class="panel"><h2>Exit criteria</h2><ul class="crit">${checks.map(c => `<li><span class="${c.ok === false ? 'no' : 'ok'}">${c.ok === null ? '•' : c.ok ? '✓' : '✗'}</span><div>${md(c.t)}<small>${c.d}</small></div></li>`).join('')}</ul></section>` : ''}
     <section class="panel"><h2>Export</h2>
-      <p class="prose" style="margin:0 0 10px">Copy this and paste it back into Claude Code, or ask Claude to read the results straight from this page.</p>
-      <div class="row" style="margin-bottom:10px"><button class="btn primary" id="copyExport">Copy to clipboard</button>${PLAT_IDS.length > 1 ? PLAT_IDS.map(p => `<button class="btn" data-copy-plat="${p}">${esc(PLATS[p])} only</button>`).join('') : ''}</div>
+      <p class="prose" style="margin:0 0 10px">${db ? 'Ask Claude to read the results straight from this page, or copy this and paste it back into Claude Code.' : 'Results are saved in this browser only. Download them and give Claude the file’s path, or copy this and paste it back into Claude Code.'}</p>
+      <div class="row" style="margin-bottom:10px"><button class="btn primary" id="copyExport">Copy to clipboard</button>${PLAT_IDS.length > 1 ? PLAT_IDS.map(p => `<button class="btn" data-copy-plat="${p}">${esc(PLATS[p])} only</button>`).join('') : ''}<button class="btn" id="downloadResults">Download results</button></div>
       <textarea id="exportText" readonly aria-label="Exported results">${esc(buildExport())}</textarea></section>
     <section class="panel"><h2>Findings</h2><div>
       ${PRE_FINDINGS.map(f => `<div class="finding"><span class="num">${f.n}</span><div><b>${esc(f.title)}</b> ${f.ref ? `<span class="chip">${esc(f.ref)}</span>` : ''}<p>${esc(f.body)}</p></div><span></span></div>`).join('')}
@@ -570,6 +570,22 @@ function buildExport(only) {
     checks.forEach(c => { out += `- [${c.ok ? 'x' : ' '}] ${c.t}: ${unhtml(c.d)}\n` })
   }
   return out
+}
+
+// The whole store as one file, for build.mjs --results when there's no artifact store.
+function resultsJson() {
+  return JSON.stringify({ plan: PLAN.id, exported: new Date().toISOString(), results: data.results, findings: data.findings }, null, 2)
+}
+function downloadResults() {
+  const name = `${PLAN.id}-results.json`
+  try {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([resultsJson()], { type: 'application/json' }))
+    a.download = name
+    document.body.appendChild(a); a.click(); a.remove()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    toast(`Downloaded ${name}`)
+  } catch { copyText(resultsJson(), null, 'Download blocked. Results JSON copied instead') }
 }
 
 async function copyText(text, el, msg = 'Copied') {
@@ -632,6 +648,7 @@ document.addEventListener('click', e => {
     else { t.dataset.armed = '1'; t.textContent = 'Confirm delete' }
     return
   }
+  if (t.id === 'downloadResults') { downloadResults(); return }
   if (t.id === 'copyAll' || t.id === 'copyExport') { copyText(buildExport(), document.getElementById('exportText')); return }
 })
 

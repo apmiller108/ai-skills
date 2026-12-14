@@ -93,7 +93,10 @@ ui:                       # optional: enables overdrive, critique, polish, desig
   skip: [mobile breakpoints, touch targets]   # review items that don't apply
 
 manual_test:              # optional: enables the Full test runner
-  plan_dir: docs/verification   # where verification-plan writes reviewable docs
+  plan_dir: docs/verification   # verification-plan writes each plan to <plan_dir>/<id>/
+  runner: artifact        # artifact (private claude.ai page, results synced) | local
+                          # (HTML file at <plan_dir>/<id>/<id>-verification.html, for orgs
+                          # without artifacts). Missing: asked once, then written here
   packaged_when: native modules, workers, installer paths  # when to test a production build
   platforms:              # the first one is primary: every case is required there
     - id: linux
@@ -135,7 +138,7 @@ commits:
 | `safety` | pasted into every agent prompt (in `<standing-rules>`); the orchestrator's own gates and app runs; the steps agents E and E-light and `verification-plan` write for the user; `hindsight-refactor`'s review and gate |
 | `commands.full`, `full_after_changes_in` | the pre-PR gate, and re-runs after later fixes |
 | `ui.*` | the menu (UI build and UI finish questions), agents F, G1, G2, H, I |
-| `manual_test.*` | agent E, and the `verification-plan` skill |
+| `manual_test.*` | agent E, and the `verification-plan` skill; `runner` also decides step 6's delivery and readback |
 | `rules` | pasted into every agent prompt as `<rules>`, `hindsight-refactor`'s included |
 | `critical` | the code review rubric |
 | `commits.*` | every commit; `never` is checked before staging |

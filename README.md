@@ -240,7 +240,7 @@ node plugins/ship-this/skills/ship-this/scripts/usage.mjs --session <session-id>
 | [OpenSpec](https://github.com/Fission-AI/OpenSpec) CLI, with `openspec init` run in the repo *(only with `framework: openspec`)* | provides `openspec-apply-change` and `openspec-archive-change` |
 | `gh`, authenticated | branch, PR, checks, merge |
 | [impeccable](https://github.com/pbakaus/impeccable) *(optional)* | enables the UI review steps: overdrive, critique, polish, design audit. `/plugin marketplace add pbakaus/impeccable` |
-| claude.ai artifacts *(optional)* | the Full manual test runner. Without them, the manual test is Light (PR checklist) or None |
+| claude.ai artifacts *(optional)* | publishing the Full manual test runner with synced results. Without them (or with `manual_test.runner: local`), the runner is a local HTML file and results come back as a downloaded file |
 
 impeccable isn't a hard dependency on purpose: its steps only apply to UI changes, it
 installs a hook, and many repos already vendor it as a project skill.
@@ -305,10 +305,10 @@ flowchart TD
   check --> json[("#lt;id#gt;-verification.plan.json")]
   json --> build["build.mjs<br/>(validates ids, order,<br/>risks, exit criteria)"]
   build --> md["#lt;id#gt;-verification.md<br/>reviewable plan"]
-  build --> html["runner HTML"] --> smoke["smoke.cjs"] --> pub["Publish as private<br/>claude.ai artifact"]
+  build --> html["runner HTML"] --> smoke["smoke.cjs"] --> pub["Publish as private<br/>claude.ai artifact<br/>(or write a local file)"]
   pub --> tester(["Tester runs cases<br/>on each platform"])
-  tester --> store[("Artifact store<br/>results + findings")]
-  store -- "ArtifactData list" --> fold["build.mjs --results<br/>--summary"]
+  tester --> store[("Artifact store, or a<br/>downloaded results file")]
+  store -- "ArtifactData list / file path" --> fold["build.mjs --results<br/>--summary"]
   fold --> md
 ```
 
@@ -318,6 +318,12 @@ recorded in one case (a test record's ID, say) is filled into the later steps an
 that use it. Results
 sync through the artifact's store (so a laptop and a test VM share one run), survive
 republishing, and Claude reads them back to gate the merge.
+
+Where claude.ai artifacts aren't allowed, set `manual_test.runner: local` in
+`.claude/ship-this.yaml`. The runner is then written to
+`<plan_dir>/<id>/<id>-verification.html` and opened in any browser. Results stay in that
+browser, and **Summary → Download results** hands them back to Claude. Without the key,
+the skill asks once and saves your answer.
 
 ![The verification runner mid-run on the example settings-export plan: Linux tab, setup and first export case passed, the optional overwrite case in progress](docs/images/verification-runner.png)
 

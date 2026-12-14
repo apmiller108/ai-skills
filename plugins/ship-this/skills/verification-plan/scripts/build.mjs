@@ -4,8 +4,10 @@
 //
 //   node build.mjs <plan.json> [--md <out.md>] [--html <out.html>] [--results <dir>] [--max-cases <n>] [--summary] [--outline]
 //
-// --results reads docs saved by `ArtifactData list ... out_dir=<dir>` (the
-// results/ and findings/ collections) and fills the Markdown status cells.
+// --results fills the Markdown status cells from recorded results. It takes a
+// folder saved by `ArtifactData list ... out_dir=<dir>` (the results/ and
+// findings/ collections), or a file from the runner's Download results button.
+// Give it more than once to merge sources; a later one wins for the same case.
 // --max-cases warns when the plan has more than n cases. Setup (section S) doesn't count.
 // --summary prints each case's recorded verdict, values and notes.
 // --outline prints each case's platforms, steps, expected results and fields,
@@ -130,19 +132,31 @@ if (errors.length) {
 // ---------- Results (optional) ----------
 const results = {}
 const newFindings = []
-const resultsDir = flag('results')
-if (resultsDir) {
-  const read = sub => {
-    const dir = path.join(resultsDir, sub)
-    if (!fs.existsSync(dir)) return []
-    return fs.readdirSync(dir).filter(f => f.endsWith('.json')).map(f => {
-      const doc = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))
-      return doc && doc.data && typeof doc.data === 'object' ? doc.data : doc
-    })
+const resultsSources = args.flatMap((a, i) => a === '--results' && args[i + 1] ? [args[i + 1]] : [])
+const resultsDir = resultsSources.length > 0
+const findingsSeen = new Map()
+for (const src of resultsSources) {
+  if (!fs.existsSync(src)) { console.error(`error: --results ${src} doesn't exist`); process.exit(2) }
+  let rs, fs_
+  if (fs.statSync(src).isDirectory()) {
+    const read = sub => {
+      const dir = path.join(src, sub)
+      if (!fs.existsSync(dir)) return []
+      return fs.readdirSync(dir).filter(f => f.endsWith('.json')).map(f => {
+        const doc = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))
+        return doc && doc.data && typeof doc.data === 'object' ? doc.data : doc
+      })
+    }
+    rs = read('results'); fs_ = read('findings')
+  } else {
+    const doc = JSON.parse(fs.readFileSync(src, 'utf8'))
+    if (doc.plan && doc.plan !== plan.id) { console.error(`error: ${src} holds results for plan ${doc.plan}, not ${plan.id}`); process.exit(2) }
+    rs = Object.values(doc.results || {}); fs_ = Object.values(doc.findings || {})
   }
-  for (const r of read('results')) if (r.plat && r.id) results[`${r.plat}-${r.id}`] = r
-  newFindings.push(...read('findings').sort((a, b) => a.n - b.n))
+  for (const r of rs) if (r && r.plat && r.id) results[`${r.plat}-${r.id}`] = r
+  for (const f of fs_) if (f && f.n != null) findingsSeen.set(f.n, f)
 }
+newFindings.push(...[...findingsSeen.values()].sort((a, b) => a.n - b.n))
 
 // ---------- Markdown ----------
 const cell = s => String(s ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')
