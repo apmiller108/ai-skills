@@ -20,8 +20,8 @@ and the word cap: they keep the caller's context small. Placeholders inside the 
 format (`<n>`, `<file>` and so on) are the agent's to fill in.
 
 ```
-Review, without editing, <target> in <repo>, with hindsight. Don't edit files and
-don't commit; report findings only. The ones that are accepted are applied later.
+Review <target> in <repo> with hindsight, and report findings only: don't edit files
+or commit. The ones that are accepted are applied later.
 
 The question is: knowing what we know now that it's built, what would we do
 differently? Building a feature always teaches something the plan didn't know.
@@ -42,7 +42,9 @@ those.>
 
 Scope: the diff (`<diff>`), specs included, plus the code around it: the functions
 and modules the diff touches, their direct callers, and sibling modules doing the
-same job. For names the change removed or renamed, the whole repo.
+same job. For names the change removed or renamed, and for string identifiers it
+adds or uses (event names, config keys, routes, keys looked up by name), the whole
+repo: those connections don't show up as calls.
 
 Project rules:
 <rules>
@@ -51,22 +53,34 @@ The project's conventions win: the rules above, CLAUDE.md or AGENTS.md, and the
 patterns in sibling modules. Don't import a generic style the project doesn't use.
 Every finding must name a concrete cost in this codebase ("the next export format
 means editing 4 files", "these two copies already disagree on X"). A pattern name
-("violates SRP") is fine as shorthand, never as the reason. It must also name what the
-change itself risks; measure that when a throwaway benchmark can settle it.
+("violates SRP") is fine as shorthand, never as the reason. Weigh the cost by how often
+the code changes (`git log`): a hotspot pays it every few weeks, code untouched for
+years almost never. It must also name what the change itself risks; measure that when
+a throwaway benchmark can settle it.
 
 Work through these in order:
 1. Hindsight structure: given what the build taught us, would the module
-   boundaries, the data shape, or where logic lives be different? (STRUCTURAL)
+   boundaries, the data shape, or where logic lives be different? When the change
+   gives a new responsibility to a module that already holds several, say where it
+   belongs instead, with the module's line count; splitting what's already there is a
+   separate finding. (STRUCTURAL)
 2. Duplication and reuse: logic repeated within the diff, or that an existing
    helper already provides.
 3. Abstraction and altitude: the wrong level, a leaky abstraction, a premature
    one, or a missing one where the diff now has 3+ near-copies.
 4. Leftovers from the build: dead code, abandoned approaches, scaffolding,
-   temporary flags, compatibility shims, TODOs the change made obsolete, and uses of
-   a removed or renamed name (search below).
-5. Readability: misleading names on new surfaces, branching that hides the rule
-   being applied.
-6. Coupling and boundaries across process, module or service lines.
+   temporary flags, compatibility shims, TODOs the change made obsolete, uses of a
+   removed or renamed name (search below), and half-finished migrations: a new way
+   of doing something next to the old one, both still in use.
+5. Readability: misleading names on new surfaces, one concept under two names or
+   one name for two concepts, a flag parameter that switches a function between two
+   behaviours, pass-through wrappers that hide nothing, side effects where a reader
+   wouldn't look, branching that hides the rule being applied.
+6. Hidden coupling, and coupling across process, module or service lines: knowledge
+   kept in two places that must change together (an enum mirrored in another layer,
+   a status list in a validator and a query), wiring by string or convention, shared
+   mutable state, and ordering rules held only by callers' discipline ("call X
+   before Y"). Files that keep changing together in git history are evidence.
 7. Scale: work that grows badly with the size of the data the project handles.
 Tests get the same angles (copied setup, fixtures that should be shared, tests
 pinned to details the learnings say will change); a test finding is always CODE.

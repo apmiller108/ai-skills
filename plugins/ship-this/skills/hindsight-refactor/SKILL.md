@@ -17,7 +17,7 @@ Files this skill uses:
 - `references/review-agent.md`: the review agent's prompt.
 - `references/triage.md`: what to accept, defer and drop, and what the user decides.
 - `${CLAUDE_SKILL_DIR}/../../shared/agent-blocks.md`: the blocks that prompt pastes in, and
-  two you follow yourself in step 5.
+  three you follow yourself in step 5.
 - `<adapter>`: `${CLAUDE_SKILL_DIR}/../../shared/frameworks/<framework>.md`, for the
   project's framework (step 0). It says what a planned change is, its `<plan-docs>` and
   `<doc-exclude>`, and the `<artifact-rules>` you follow in step 5.
@@ -116,6 +116,7 @@ and for a split finding only that part:
 - **`Risk:`**: run its check before you edit and again after. If it comes out worse than
   the line expects, look for a cheaper way; failing that, undo that finding's edits and make
   it a follow-up with the numbers.
+- **[STRUCTURAL]**: follow `<structural-moves>`.
 - **Removed or renamed names**: run the `<removed-names>` search on your own edits (`git
   diff HEAD`) and fix every hit your edits broke.
 - **Planned change**: follow the adapter's `<artifact-rules>`, so its docs still describe
@@ -134,7 +135,7 @@ Hindsight refactor — <target>
 Tally: <n> findings, <n> applied (<n> structural), <n> follow-ups, <n> dropped
 Applied: <one line each>
 Backed out or unconfirmed: <finding and why; leave out if none>
-Checks: <lint, tests; each Risk check with its numbers; what didn't run, and why>
+Checks: <lint, tests; characterization tests added; each Risk check with its numbers; what didn't run, and why>
 Follow-ups: <one line each with its Risk, or "none">
 Denied / Leftovers: <leave out if none>
 ```

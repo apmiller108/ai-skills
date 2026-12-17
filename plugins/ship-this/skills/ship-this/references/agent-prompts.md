@@ -41,8 +41,8 @@ orchestrator's context small, so keep it in.
 ## Shared blocks
 
 Subagents don't see this file. Before spawning one, replace the lines `<standing-rules>`,
-`<removed-names>` (A, B and C) and `<report-lines>` in its prompt with the full text of the
-blocks in `<shared-blocks>` (the path is in SKILL.md section 0), filled in as that file
+`<removed-names>` (A, B and C), `<structural-moves>` (C) and `<report-lines>` in its prompt
+with the full text of the blocks in `<shared-blocks>` (the path is in SKILL.md section 0), filled in as that file
 says. Replace `<implement>` (A) and `<artifact-rules>` (the agents that change code: A, C,
 H and I) with the adapter's blocks, filled in the same way. A
 prompt that still contains a placeholder it doesn't leave to the agent isn't ready to
@@ -153,7 +153,8 @@ Rules:
 - Any item that fixes wrong behaviour, whichever step it came from (review, refactor,
   critique, audit, the full suite, manual testing): add a regression test that fails
   without the fix; a test that's already failing for it counts. If the project's tests
-  can't reach it, say why under TESTS. Pure restructuring, looks and copy need none.
+  can't reach it, say why under TESTS. Looks and copy need none; restructuring follows
+  "Structural moves" below, with its tests under TESTS.
 - An item with a `Risk:` line: run its check, measuring before you edit and again after.
   If it comes out worse than the line expects, look for a cheaper way to do the same
   thing; failing that, undo your edits for that item and report it as SKIPPED with the
@@ -173,6 +174,8 @@ Rules:
 <standing-rules>
 
 <removed-names>
+
+<structural-moves>
 
 <artifact-rules>
 

@@ -1,9 +1,9 @@
 # Shared agent blocks
 
 Text that goes into agent prompts, used by more than one skill in this plugin. Subagents
-don't see this file: replace the lines `<standing-rules>`, `<removed-names>` and
-`<report-lines>` in a prompt with the full text of these blocks, their own placeholders
-filled in. The exception is `<command>` and `<gate>` in the standing rules, which the agent
+don't see this file: replace the lines `<standing-rules>`, `<removed-names>`,
+`<structural-moves>` and `<report-lines>` in a prompt with the full text of these blocks,
+their own placeholders filled in. The exception is `<command>` and `<gate>` in the standing rules, which the agent
 fills in. The skill that writes the prompt says what `<safety>`, `<agent-dir>` and `<base>`
 are; `<doc-exclude>` comes from the framework adapter (`frameworks/`), and so does the
 `<artifact-rules>` block.
@@ -76,6 +76,16 @@ in local config too, listing paths only (it can hold secrets):
 A hit counts when the change broke it. History that should keep the old name (past
 migrations, changelogs) doesn't. A gitignored file is the user's: report it, don't edit
 it.
+```
+
+`<structural-moves>`:
+
+```
+Structural moves: code moved for a [STRUCTURAL] finding keeps its behaviour, and the
+tests prove it. Before moving it, check the tests cover what it does; where they don't,
+first add characterization tests that pin down what it does now, and see them pass.
+Restructure first and run the tests, then make any behaviour change the finding also
+needs. Report the tests you added.
 ```
 
 `<report-lines>`:

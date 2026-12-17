@@ -7,21 +7,19 @@ never get done otherwise. So the bar is lower than "blocking", and the Drop list
 what keeps it from becoming churn.
 
 - **Accept**: it would make the next change to this code easier or safer, and it's
-  in proportion to the change. Typical: it reshapes structure the learnings showed
-  was wrong; removes duplication, especially with an existing helper; fixes an
-  abstraction or name that would mislead the next reader; deletes leftovers from the
-  build (dead code, abandoned approaches, scaffolding); cuts coupling across process
-  or module boundaries; removes work that grows with data size on a hot path;
-  collapses branching that hides the rule being applied. Also a [BUG] in the diff with
+  in proportion to the change. Typical: a finding from any of the review's seven
+  categories (`review-agent.md`) that meets that bar. Also a [BUG] in the diff with
   a concrete wrong result, and anything marked `no (broken by the change)`, unless it's
   in a gitignored file: tell the user about those, since no agent edits them.
 - **Follow-up, not now**: a worthwhile change to code the diff doesn't touch, one
   that's L-sized compared with the change, or one whose Risk users would feel and
-  whoever applies it can't check. Record it with its Risk, as `shared/follow-ups.md` at the
+  whoever applies it can't check. Splitting a module that was already crowded before
+  the change usually lands here. Record it with its Risk, as `shared/follow-ups.md` at the
   plugin root says; the user decides whether it becomes an issue. The agent's approach note
   goes here too, untriaged, unless it's "none".
 - **Drop**: formatting, import order, renaming that's down to taste, comment wording,
   splitting a function that reads fine, micro-optimisations off the hot path,
+  reshaping surrounding code that git history shows rarely changes,
   speculative generality ("in case we add another backend"), anything that only
   restyles, and anything justified by a pattern name rather than a concrete cost. Also
   anything whose Risk outweighs its Cost today (a slower start for every user to save the
