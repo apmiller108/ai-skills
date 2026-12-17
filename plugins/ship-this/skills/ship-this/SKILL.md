@@ -149,8 +149,8 @@ review: pending
 runner: artifact      # artifact | local; set in step 6
 test-plan: https://claude.ai/artifact/…   # runner URL or local path; plan JSON sits next to this file
 manual: 4/6 required pass, 1 fail (A3)
-accepted: |           # what the fix agent gets: accepted findings verbatim, and the user's decision; cleared at its commit
-  - refactor 2 [STRUCTURAL] …; user: apply
+accepted: |           # what the fix agent gets: accepted findings verbatim; cleared at its commit
+  - refactor 2 [STRUCTURAL] …
 denied: refactor (B): `npm run bench`; user: leave it out   # one per denied command
 verification: |       # per verification task: result @ commit, deferred, or waived
   - 4.1 full suite: deferred
@@ -503,25 +503,24 @@ Spawn the **refactor agent** (general-purpose) with the template in
 says. If Implement was deselected there are no learnings, and the agent infers them from
 the commits. It **reports only, without editing**.
 
-Check `git status --porcelain` when it returns. If it changed files anyway, show the
-user the diff stat and ask whether to keep the edits or discard them with
-`git restore`.
+Check `git status --porcelain` when it returns. If it changed files anyway, discard the
+edits with `git restore` and note it in the progress line: its findings are in the report.
 
 **Triage the findings yourself** with `<hr-dir>/references/triage.md`: accept, follow-up
 or drop.
 
-**Structural findings and design reversals go to the user**, as "What the user decides" in
-that file says. If there are any, set `step: 3-refactor-paused` and record all the accepted
-findings in `accepted:` before you ask, then add the answer to it. The other code-level
-findings wait only for this answer: they go in the same batch.
+**Decide structural findings and design reversals yourself**, in place of "What the user
+decides" in that file, so the ship runs on without a pause. Apply a structural finding now
+when it's S-sized, in the diff or broken by the change, and its check is one the fix agent
+can run; any other becomes a follow-up. A design reversal always becomes a follow-up, with
+the decision and what the build showed, so the user meets it in the PR.
 
-Then spawn the **fix agent** (general-purpose) once, with the accepted code-level
-findings and the ones the user approved, copied verbatim with their `Risk:` lines and,
-for a split finding, only the accepted part. Read its report before you commit: an item
-it backed out over its check becomes a follow-up with the numbers as evidence (tell the user
-if they approved it), an UNCONFIRMED bug is dropped with a note, and a check that didn't run
-goes in the progress line and the PR body as not run. Then run the lint and unit gate again
-and commit as `Refactors <change>`. If nothing was accepted, skip the commit. Either way,
+Then spawn the **fix agent** (general-purpose) once, with the accepted findings copied
+verbatim with their `Risk:` lines and, for a split finding, only the accepted part. Read
+its report before you commit: an item it backed out over its check becomes a follow-up
+with the numbers as evidence, an UNCONFIRMED bug is dropped with a note, and a check that
+didn't run goes in the progress line and the PR body as not run. Then run the lint and
+unit gate again and commit as `Refactors <change>`. If nothing was accepted, skip the commit. Either way,
 keep a one-line tally (`refactor: 7 findings, 3 applied (1 structural), 2 follow-ups, 2
 dropped`) for the PR body.
 
@@ -588,7 +587,8 @@ Body:
 <any line the adapter's PR body adds>
 **Overdrive:** <direction built, "none chosen", or "skipped (…)">.
 **UX critique:** <tally, or "skipped (deselected)" / "skipped (no UI changes)">.
-**Refactor:** <tally, or "skipped (deselected)">.
+**Refactor:** <tally, or "skipped (deselected)">. <each structural move applied, one line
+each: what moved where><leave out if none>
 **Polish:** <tally, or "skipped (…)">.
 **Design audit:** <tally, or "skipped (deselected)" / "skipped (no UI changes)">.
 **Review:** <"pending", or "skipped (deselected)">
