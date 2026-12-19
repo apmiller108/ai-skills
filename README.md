@@ -26,6 +26,10 @@ claude plugin install ship-this@ai-skills
 .claude-plugin/marketplace.json          marketplace manifest (lists the plugins)
 plugins/ship-this/
 ├── .claude-plugin/plugin.json           plugin manifest
+├── hooks/hooks.json                     names the hooks module
+├── hooks/register.tsx                   the pipeline pane: steps, agents, follow-ups
+├── types/index.d.ts                     the pane's state contract
+├── tests/ship-status.test.tsx           its tests (`claude plugin test plugins/ship-this`)
 ├── shared/agent-blocks.md               standing rules and report lines for agent prompts
 ├── shared/follow-ups.md                 what a follow-up records, and how they get filed
 ├── shared/frameworks/                   one adapter per planning framework, picked by `framework`
@@ -231,6 +235,15 @@ To measure any session:
 ```
 node plugins/ship-this/skills/ship-this/scripts/usage.mjs --session <session-id> [--json]
 ```
+
+### Pipeline pane
+
+While a ship runs, a pane beside the chat shows where it stands: each step done, current,
+upcoming or skipped, with its result (`9 findings, 3 fixed…`), the agents running now and
+for how long, the follow-ups and where each went, and what the run is waiting on. It reads
+the state file for the current branch every few seconds, so it needs nothing from the
+orchestrator and costs no tokens. It opens by itself on a terminal 144 columns or wider;
+otherwise run `/ship-status`. Outside a ship it stays closed.
 
 ### Requirements
 
