@@ -213,7 +213,7 @@ export const register: Register = on => {
         <Box flexDirection="column">
           {s.steps.map(step =>
             step.state === 'skipped' ? (
-              <Text dimColor strikethrough>
+              <Text color="subtle" dimColor>
                 {'   '}
                 {step.label}
               </Text>
