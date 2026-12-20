@@ -14,8 +14,10 @@ The reason for this split is context. Implementing a change, reviewing it and fi
 can each fill a context window. A skill can't run `/compact`, so this flow keeps the main
 context small by design:
 
-- Don't read source files or full diffs yourself. Use `git diff --stat <base>...HEAD` and
-  the agents' reports.
+- Don't read whole source files or full diffs yourself. Use `git diff --stat <base>...HEAD`
+  and the agents' reports. The one exception is triage: you may read the few lines behind a
+  finding when your call depends on them ("Triage and fixes"). The aim is a small context,
+  not a blind one.
 - Trim command output: a passing suite needs one line; a failing one needs the failures,
   not the log. Run every gate (lint, test, full, a build, any command whose pass or fail
   you act on) in the **gate form**, which trims and keeps the exit code. A pipe into
@@ -36,6 +38,13 @@ context small by design:
   `references/agent-prompts.md` already do.
 - When an agent stops on a question, get the answer from the user and continue the
   **same** agent with `SendMessage`, so it keeps its context and you don't repeat it.
+- Continue an agent, too, when the next piece of work builds on what it has already read:
+  the builder through the building steps (step 2), and a finder for the fixes to its own
+  findings ("Triage and fixes"). Each handoff to a fresh agent passes on only a lossy
+  summary, and the fresh agent has to read the same code again. An agent **can't be
+  continued** when it's gone (a resume in another session, or `SendMessage` fails) or its
+  context is too big: its last task notification shows `subagent_tokens` over about 150k.
+  Then spawn a fresh agent with that step's standalone prompt.
 
 Read `references/agent-prompts.md`, `<shared-blocks>` and `<adapter>` before spawning the
 first agent. They have the prompt for each agent, the shared blocks you expand into every
@@ -128,7 +137,8 @@ agent-cases: linux A1, linux A3, linux SL1   # the agent's cases (item numbers f
 sessions:             # every session this ship ran in, from when it started there
 - 1f0c…-session-id since 2026-01-31T09:00:00Z
 agents:               # one line per agent: <step> <letter> <agent id> <session id>
-- 2-apply A a1b2c3d4e5f60718 1f0c…-session-id
+- 2-apply,2a-overdrive A a1b2c3d4e5f60718 1f0c…-session-id
+builder: A a1b2c3d4e5f60718   # the agent continued for overdrive and polish (step 2)
 impeccable-dir: /abs/path/to/impeccable   # or "not installed"
 vp-dir: /abs/path/to/verification-plan
 pr: 162
@@ -174,8 +184,10 @@ lost when the ship resumes in another session:
   isn't listed: `echo "$CLAUDE_CODE_SESSION_ID since $(date -u +%FT%TZ)"`. If the id is
   empty, write `unknown`.
 - Add an `agents:` line for every agent you spawn, as soon as the call returns its id. An
-  agent continued with `SendMessage` keeps its line. Agents it spawns itself (the nested
-  review in step 5) are found by the script.
+  agent continued with `SendMessage` keeps its line. When it goes on to a later step, add
+  that step to the line's label, comma-separated, no spaces: `- 2-apply,2a-overdrive,3a-polish
+  A <agent id> <session id>`. Agents it spawns itself (the nested review in step 5) are
+  found by the script.
 - Don't add up `subagent_tokens` from task notifications: it's the agent's context size when
   it stopped, not the tokens it used.
 
@@ -195,9 +207,9 @@ Otherwise resume after the state file's `step`, with its `pipeline:` (don't show
 again unless the user asks to change it; a state file without `pipeline:` predates the menu, so
 treat it as every step on). Paths recorded in a state file can go stale after a plugin
 update: re-resolve `vp-dir` and `impeccable-dir` if they no longer exist. If `accepted:`
-is set, that step's fixes were never committed: spawn its fix agent with it and the
-predecessor warning ("Denied commands"), asking the user first for any decision that's
-missing. If there's no file, check the git and PR state: no branch → 1; unchecked tasks in
+is set, that step's fixes were never committed: continue its finder with it if it can be
+continued, otherwise spawn agent C with it and the predecessor warning ("Denied
+commands"), asking the user first for any decision that's missing. If there's no file, check the git and PR state: no branch → 1; unchecked tasks in
 `<tasks>` other than verification tasks → 2; none of those left but no PR → assume 3
 hasn't run and do it (verification tasks wait for step 4, ticked or not); PR open → ask
 the user which step it reached rather than redoing review. Without a state file, show the
@@ -319,7 +331,7 @@ triage it**, in the form `<follow-ups>` gives, so the list survives a resume or 
 stops early. Every step can add one:
 
 - a finding the step's rubric calls a follow-up, and the hindsight agent's approach note;
-- what the polish agent listed under NOT CHANGED (step 3a);
+- what the polish step listed under NOT CHANGED (step 3a);
 - an item the fix agent backed out over its `Risk:` check, or a further change it reported
   as needed but didn't make;
 - a pre-existing or flaky spec, from the baseline check;
@@ -352,8 +364,8 @@ says (section 0):
 - A step that was skipped, or whose findings were all dropped, changed nothing and runs
   no gate.
 
-Write what you accepted to `accepted:` before you spawn any fix agent, and clear it when
-its work is committed.
+Write what you accepted to `accepted:` before any fix starts, and clear it when that work
+is committed.
 
 ## Verification tasks
 
@@ -392,6 +404,48 @@ Record every `DEVIATIONS:` line in the state file as you read the report; step 7
 them against the change's docs. A departure that only shows up under LEARNINGS, NOTES,
 APPLIED or EDITS goes back to the agent to write up. One that loosens what the change
 requires goes to the user before you commit it, unless it's what they approved.
+
+## Triage and fixes
+
+The review steps (2b critique, 3 refactor, 3b design audit, 5 code review) share a loop. A
+**finder** agent reports findings without editing. You triage them against the step's
+rubric. Then the **same finder** fixes the findings you accepted. The review stays
+independent, because the finder reports and you triage before anything is edited. But the
+agent doing the fix has already read the code and worked out why it's wrong, so it doesn't
+start from a summary.
+
+**Reading the code behind a finding.** Triage from the report where you can. Read the
+hunk behind a finding only when one of these is true:
+
+- it's severe: P0 or P1, a `[BUG]`, a critical review finding;
+- you doubt it;
+- it's structural or reverses a recorded decision;
+- the call depends on a detail the report leaves out, such as whether a path can be
+  reached or whether the code is in the diff.
+
+Read only the lines around the finding. For the code as it is now, use `sed -n
+'<line-20>,<line+20>p' <file>`. For what the change did there, use `git diff -U5
+<base>...HEAD -- <file>`, but only when `git diff --stat` shows that file's diff is small
+(a few dozen lines). Keep to about 40 lines per finding, and only for the findings that
+need it: usually a handful per step, not every finding. If 40 lines don't settle it, don't
+read more. For a bug, accept it marked "confirm first". Otherwise ask the finder with
+`SendMessage` and triage on its answer.
+
+**Who fixes.** Continue the finder with `SendMessage` and the fix message ("Fix message" in
+the reference), with the accepted findings copied verbatim:
+
+- 2b critique: G1. It has seen the app and read the code. If you accepted a G2 detector
+  hit that no G1 finding covers, copy that hit into G1's message.
+- 3 refactor: B. 3b design audit: F. 5 code review: D.
+
+Spawn a **fresh fix agent C** with the same items instead when the finder can't be
+continued (see the opening section). Work that no finder found always goes to C: full-suite
+failures (`C-full`), manual-test failures (`C-manual`), CI (`C-ci`), doc updates
+(`C-artifacts`) and verification runs (`C-verify`). Below, **the fix agent** means
+whichever agent does the fix: the finder, or C.
+
+A finder that fixes keeps its `<agent-dir>` and its `agents:` line. Read `DENIED:`, the
+gate and the report the same way as for C. If the gate is red, send it back to that agent.
 
 ## 1. Branch off the base
 
@@ -443,24 +497,34 @@ agent's summary. Commit message style is in "Commits" below. Save the report's
 LEARNINGS section verbatim to the state file as `learnings:`; step 3 reads it from
 there, so it survives a resume.
 
-## 2a. Overdrive (agent H, if `Overdrive` is selected)
+**Keep agent A: it's the builder.** Implement, Overdrive and Polish all build, and they
+edit the same files one after another. So Overdrive (2a) and Polish (3a) continue agent A
+with `SendMessage` and that step's message from the reference, instead of spawning a cold
+agent that has to re-read what A wrote. The impeccable instructions go with each step's
+message, not in A's first prompt. Spawn H or I fresh, with the standalone preamble, when
+there's no A to continue: Implement was deselected, or A can't be continued (opening
+section). A fresh H or I that builds then becomes the builder for the steps after it. Record
+`builder: <letter> <agent id>` in the state file.
+
+## 2a. Overdrive (the builder, if `Overdrive` is selected)
 
 Overdrive builds, it doesn't review, so it goes first among the UI steps and
 everything after it (critique, refactor, polish, audit, review) sees what it added.
 
 Skip with `overdrive: skipped (no UI changes)` if the diff has no files under
-`<ui.paths>`. Otherwise run the **overdrive agent** in two phases, because overdrive must
-have the user's pick before it writes code and a subagent can't ask:
+`<ui.paths>`. Otherwise run overdrive in two phases, because overdrive must have the user's
+pick before it writes code and a subagent can't ask:
 
-1. **Propose**: spawn agent H. It reads the changed UI, the design doc and the copy guide
-   and reports 2–3 directions without editing.
+1. **Propose**: send the builder the phase 1 message ("H. Overdrive" in the reference), or
+   spawn agent H with the standalone preamble and that message (step 2). It reads the changed UI, the design doc and the copy guide and
+   reports 2–3 directions without editing.
 2. **Pick**: one `AskUserQuestion` (single select) with each direction as an option,
    its look, technique and costs in the description, plus `None`. Put the trade-offs in
    the options themselves; text around the question isn't visible while it's open.
-3. **Build**: send the pick to the **same** agent with `SendMessage`. It builds the
-   direction on the change's surfaces only, adds the direction to `<decisions-doc>` and a
-   task to `<tasks>` (so the change's docs match what shipped), and verifies it in the
-   running app. It ticks the task only if that worked; record its
+3. **Build**: send the pick to the **same** agent with `SendMessage`, in the phase 2
+   message. It builds the direction on the change's surfaces only, adds the direction to
+   `<decisions-doc>` and a task to `<tasks>` (so the change's docs match what shipped), and
+   verifies it in the running app. It ticks the task only if that worked; record its
    VERIFIED line in `verification:`.
 
 Check `git status --porcelain` and the diff stat: anything outside the change's UI files
@@ -468,7 +532,7 @@ and `<own-files>` gets shown to the user before you keep it.
 Run the gate and commit as `Adds <direction> to <change>`. On `None`, record
 `overdrive: none chosen` and move on.
 
-## 2b. UX critique (agents G1, G2 and C, if `UX critique` is selected)
+## 2b. UX critique (agents G1 and G2, if `UX critique` is selected)
 
 Critique runs before refactor because its fixes are the biggest UI edits in the flow: the
 later reviews should see the critiqued code.
@@ -485,12 +549,13 @@ critique's snapshot persistence or its closing question; the conversation with t
 yours.
 
 **Pick the fixes yourself**, without asking the user; most critique findings are taste, so
-when unsure, drop it. Send the accepted ones to the fix agent, copied verbatim, then run the
+when unsure, drop it. If a call depends on the code, read the hunk ("Triage and fixes").
+Continue G1 with the accepted findings, copied verbatim, as "Who fixes" says. Then run the
 gate and commit as `Fixes <what> from UX critique`. In the step's progress line, name each
 accepted finding with a few words on why. Tally for the PR body: `critique: 9 findings, 2
 fixed, 1 follow-up, 6 dropped`.
 
-## 3. Refactor (agents B and C, if `Refactor` is selected)
+## 3. Refactor (agent B, if `Refactor` is selected)
 
 This is the "knowing what we know now, what would we do differently?" pass, while the code
 is still cheap to reshape.
@@ -507,7 +572,8 @@ Check `git status --porcelain` when it returns. If it changed files anyway, disc
 edits with `git restore` and note it in the progress line: its findings are in the report.
 
 **Triage the findings yourself** with `<hr-dir>/references/triage.md`: accept, follow-up
-or drop.
+or drop. Read the hunk behind a structural finding, a design reversal or a `[BUG]` before
+you decide on it ("Triage and fixes").
 
 **Decide structural findings and design reversals yourself**, in place of "What the user
 decides" in that file, so the ship runs on without a pause. Apply a structural finding now
@@ -515,8 +581,9 @@ when it's S-sized, in the diff or broken by the change, and its check is one the
 can run; any other becomes a follow-up. A design reversal always becomes a follow-up, with
 the decision and what the build showed, so the user meets it in the PR.
 
-Then spawn the **fix agent** (general-purpose) once, with the accepted findings copied
-verbatim with their `Risk:` lines and, for a split finding, only the accepted part. Read
+Then continue agent B once with the fix message, with the accepted findings copied
+verbatim with their `Risk:` lines and, for a split finding, only the accepted part. Use
+agent C only if B can't be continued ("Who fixes"). Read
 its report before you commit: an item it backed out over its check becomes a follow-up
 with the numbers as evidence, an UNCONFIRMED bug is dropped with a note, and a check that
 didn't run goes in the progress line and the PR body as not run. Then run the lint and
@@ -524,12 +591,16 @@ unit gate again and commit as `Refactors <change>`. If nothing was accepted, ski
 keep a one-line tally (`refactor: 7 findings, 3 applied (1 structural), 2 follow-ups, 2
 dropped`) for the PR body.
 
-## 3a. Polish (agent I, if `Polish` is selected)
+## 3a. Polish (the builder, if `Polish` is selected)
 
 Polish is the last pass that edits the UI on purpose; the audit after it checks the
 result. Skip with `polish: skipped (no UI changes)` if the diff has no UI files.
 
-Spawn the **polish agent** (general-purpose). Unlike the review steps, it edits
+Polish stays after critique and refactor, though the builder sat out those steps: it
+should polish the code those steps reshaped, and the audit still checks the final result.
+Send the builder the polish message ("I. Polish" in the reference), with the commits made
+since the builder's last commit, so it re-reads only what changed. If there's no builder to continue,
+spawn agent I with the standalone preamble (step 2). Unlike the review steps, it edits
 directly: polish is refinement within the incumbent design (spacing, alignment, states,
 token drift, copy fit), and its fixes are too small to triage one by one. It reports what
 it changed and what it would have changed but didn't (a redesign, anything outside the
@@ -540,7 +611,7 @@ restore `PRODUCT.md`, the design doc and impeccable config without asking. Run t
 and commit as `Polishes <change>`. What it flagged but didn't change becomes follow-ups,
 unless it's taste. Tally: `polish: 6 edits in 2 files, 1 follow-up`.
 
-## 3b. Design audit (agents F and C, if `Design audit` is selected)
+## 3b. Design audit (agent F, if `Design audit` is selected)
 
 ```bash
 git diff --name-only <base>...HEAD -- <ui.paths>
@@ -556,8 +627,8 @@ agent returns, as in step 3. Also make sure it didn't write `PRODUCT.md`, the de
 or impeccable config. Restore those with `git restore` without asking. They're out of
 scope for a ship.
 
-**Triage** with the design rubric in the reference. Fix accepted findings with the fix
-agent, run the lint and unit gate, and commit as `Fixes <what> from design audit`. Keep a
+**Triage** with the design rubric in the reference. Continue agent F with the accepted
+findings and the fix message ("Who fixes"), then run the lint and unit gate, and commit as `Fixes <what> from design audit`. Keep a
 one-line tally (`design: 5 findings, 2 fixed, 1 follow-up, 2 dropped`) for the PR body.
 
 ## 4. Full suite, then the PR
@@ -613,17 +684,19 @@ If the fetch doesn't exit 0, stop: an empty body isn't the PR's.
 Leave out the UI lines when the change had no UI steps. The title is plain English, not
 the slug ("Scrub personal data from logs at write time", not "log-scrubbing").
 
-## 5. Code review (agents D and C, if `Code review` is selected)
+## 5. Code review (agent D, if `Code review` is selected)
 
 Spawn the **review agent** (general-purpose). It invokes the built-in `code-review` skill
 at effort `high` against the PR number and sends back the findings as text.
 
 **Triage** with the critical-bug rubric in the reference, plus the project's `critical`
 list: critical bugs get fixed, other real ones become follow-ups, the rest is dropped. If a
-finding is severe but you doubt it, have the fix agent confirm it before fixing. A finding it
-can't confirm gets dropped, with a note.
+finding is severe but you doubt it, read its hunk first ("Triage and fixes"). If that
+doesn't settle it, accept it marked "confirm first". A finding the fix agent can't confirm
+gets dropped, with a note.
 
-Fix accepted findings with the fix agent, which also adds a regression test for each bug.
+Continue agent D with the accepted findings and the fix message ("Who fixes"). The review
+skill has finished by then, and D fixes as itself. It adds a regression test for each bug.
 Gate: as in "Spec gates", `<full>` included if it applies. Commit as
 `Fixes <what> from review`, push, and set the PR body's **Review:** line (step 4) to the
 tally (`4 findings, 1 critical fixed, 1 follow-up, 2 dropped`).

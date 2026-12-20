@@ -147,13 +147,13 @@ flowchart TD
   cfg --> menu{{"Choose pipeline<br/>(steps + manual test)"}}
   menu --> branch["1 · Branch off base"]
   branch --> apply["2 · Implement<br/>agent A"]:::opt
-  apply --> overdrive["2a · Overdrive<br/>agent H"]:::ui
-  overdrive --> critique["2b · UX critique<br/>agents G1 ∥ G2 → C"]:::ui
-  critique --> refactor["3 · Hindsight refactor<br/>agent B → C"]:::opt
-  refactor --> polish["3a · Polish<br/>agent I"]:::ui
-  polish --> audit["3b · Design audit<br/>agent F → C"]:::ui
+  apply --> overdrive["2a · Overdrive<br/>agent A, continued"]:::ui
+  overdrive --> critique["2b · UX critique<br/>agents G1 ∥ G2, G1 fixes"]:::ui
+  critique --> refactor["3 · Hindsight refactor<br/>agent B, then fixes"]:::opt
+  refactor --> polish["3a · Polish<br/>agent A, continued"]:::ui
+  polish --> audit["3b · Design audit<br/>agent F, then fixes"]:::ui
   audit --> full["4 · Full suite + open PR"]
-  full --> review["5 · Code review<br/>agent D → C"]:::opt
+  full --> review["5 · Code review<br/>agent D, then fixes"]:::opt
   review --> manual{"6 · Manual test"}
   manual -- Full --> runner["agent E builds plan<br/>→ E-publish → interactive runner"]
   manual -- Light --> light["agent E-light<br/>→ PR checklist"]
@@ -174,37 +174,37 @@ steps drop out of the chain.</sub>
 
 | Step | Agent(s) | Edits? | What happens |
 |---|---|---|---|
-| Implement | **A** apply | yes | Works through the change's tasks (with `openspec-apply-change` under OpenSpec), ticking a task only when its own check passed on the final code, and reports LEARNINGS for the refactor step. |
-| Overdrive | **H** overdrive | yes, after you pick | Proposes 2–3 ambitious UI directions; you pick one (or none) and the same agent builds it. |
-| UX critique | **G1** design review ∥ **G2** detector | no | Two isolated assessments run in parallel; the orchestrator cross-checks and keeps only fixes a real user would notice. |
-| Refactor | **B** refactor | no | "Knowing what we know now": numbered STRUCTURAL / CODE findings, each with the risk of changing it and how to check that. Structural ones, and any that reverse a recorded decision, are shown to you before they're applied. |
-| Polish | **I** polish | yes | Refinement within the existing design: spacing, states, token drift, copy fit. |
-| Design audit | **F** design audit | no | `impeccable audit` against the design doc, WCAG AA and the copy guide. |
-| Code review | **D** review | no | Built-in `/code-review` at effort `high` on the PR; only critical bugs the change caused are fixed, each with a regression test; other real ones become follow-ups. |
+| Implement | **A** apply | yes | Works through the change's tasks (with `openspec-apply-change` under OpenSpec), ticking a task only when its own check passed on the final code, and reports LEARNINGS for the refactor step. A stays on as the builder for Overdrive and Polish. |
+| Overdrive | **A**, continued (**H** if there's no A) | yes, after you pick | Proposes 2–3 ambitious UI directions; you pick one (or none) and the same agent builds it. |
+| UX critique | **G1** design review ∥ **G2** detector | after triage | Two isolated assessments run in parallel; the orchestrator cross-checks and keeps only fixes a real user would notice, which G1 then makes. |
+| Refactor | **B** refactor | after triage | "Knowing what we know now": numbered STRUCTURAL / CODE findings, each with the risk of changing it and how to check that. Structural ones, and any that reverse a recorded decision, are shown to you before they're applied. |
+| Polish | **A**, continued (**I** if there's no A) | yes | Refinement within the existing design: spacing, states, token drift, copy fit. |
+| Design audit | **F** design audit | after triage | `impeccable audit` against the design doc, WCAG AA and the copy guide. |
+| Code review | **D** review | after triage | Built-in `/code-review` at effort `high` on the PR; only critical bugs the change caused are fixed, each with a regression test; other real ones become follow-ups. |
 | Manual test | **E** / **E-light** | plan only | Full: a verification plan of at most 8 cases, published as a runner. Light: 3–6 checkboxes in the PR body. |
-| *any fix* | **C** fix | yes | Applies the accepted findings, copied verbatim from the triage: a regression test for each behaviour fix, and each finding's risk check, measured. |
+| *other fixes* | **C** fix | yes | Fixes what no finder reported (full-suite, CI and manual-test failures, doc updates), and accepted findings when their finder can't be continued. Every fix gets a regression test for each behaviour fix, and each finding's risk check, measured. |
 
-The review steps all follow the same loop: a report-only agent, triage in the main
-session against a rubric (the refactor one is `hindsight-refactor`'s), one fix agent, then
-the gate:
+The review steps all follow the same loop. An agent reports findings without editing. The
+main session triages them against a rubric (the refactor one is `hindsight-refactor`'s),
+reading the few lines behind a finding when the call depends on them. Then the same agent
+fixes what was accepted, since it has already read that code, and the gate runs:
 
 ```mermaid
 sequenceDiagram
   participant O as Orchestrator (main session)
-  participant R as Review agent (B / D / F / G)
-  participant C as Fix agent C
+  participant R as Review agent (B / D / F / G1)
   participant U as You
   O->>R: prompt + standing and project rules + prior tallies
   R-->>O: numbered findings (no edits)
   O->>O: git status — revert stray edits
-  O->>O: triage: accept / follow-up / drop
+  O->>O: triage: accept / follow-up / drop (reads the hunk behind a doubtful finding)
   opt structural refactor findings, design reversals
     O->>U: proposed dispositions
     U-->>O: which to apply
   end
-  O->>C: accepted findings, verbatim
-  C-->>O: done
-  O->>O: lint + unit gate (red goes back to C)
+  O->>R: accepted findings, verbatim, with the fix rules (SendMessage)
+  R-->>O: fixed
+  O->>O: lint + unit gate (red goes back to R)
   O->>O: commit, record tally for the PR body
 ```
 

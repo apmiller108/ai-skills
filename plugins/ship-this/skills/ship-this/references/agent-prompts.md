@@ -22,6 +22,8 @@ orchestrator's context small, so keep it in.
 - [A. Apply agent](#a-apply-agent)
 - [B. Refactor agent](#b-refactor-agent)
 - [C. Fix agent](#c-fix-agent)
+- [Fix rules](#fix-rules)
+- [Fix message](#fix-message)
 - [D. Review agent](#d-review-agent)
 - [E. Test-plan agent](#e-test-plan-agent)
 - [E-publish. Runner publishing agent](#e-publish-runner-publishing-agent)
@@ -30,8 +32,9 @@ orchestrator's context small, so keep it in.
 - [F. Design audit agent](#f-design-audit-agent)
 - [G1. Critique design-review agent](#g1-critique-design-review-agent)
 - [G2. Critique detector agent](#g2-critique-detector-agent)
-- [H. Overdrive agent](#h-overdrive-agent)
-- [I. Polish agent](#i-polish-agent)
+- [Standalone preamble (H and I)](#standalone-preamble-h-and-i)
+- [H. Overdrive](#h-overdrive)
+- [I. Polish](#i-polish)
 - [Rubric: critique findings](#rubric-critique-findings)
 - [Rubric: design findings](#rubric-design-findings)
 - [Rubric: review findings](#rubric-review-findings)
@@ -41,23 +44,34 @@ orchestrator's context small, so keep it in.
 ## Shared blocks
 
 Subagents don't see this file. Before spawning one, replace the lines `<standing-rules>`,
-`<removed-names>` (A, B and C), `<structural-moves>` (C) and `<report-lines>` in its prompt
+`<removed-names>` (A, B, C and the fix message), `<structural-moves>` (C and the fix
+message) and `<report-lines>` in its prompt
 with the full text of the blocks in `<shared-blocks>` (the path is in SKILL.md section 0), filled in as that file
-says. Replace `<implement>` (A) and `<artifact-rules>` (the agents that change code: A, C,
-H and I) with the adapter's blocks, filled in the same way. A
+says. Replace `<implement>` (A) and `<artifact-rules>` (the prompts that change code: A, C,
+the fix message and the standalone preamble) with the adapter's blocks, filled in the same
+way. Replace `<fix-rules>` and `<fix-report>` (C and the fix message) with the blocks in
+"Fix rules" below. A
 prompt that still contains a placeholder it doesn't leave to the agent isn't ready to
-send. Agent H has two reports, so it gets the report lines twice.
+send. Every message that asks for a report (each phase of H, I, the fix message) ends with
+the report lines, so they're sent with each one.
+
+**Continued agents.** Some prompts here are messages to an agent that's already running,
+sent with `SendMessage` (SKILL.md opening section). The builder (A, or a fresh H or I) gets
+the H and I messages. Finders (B, D, F, G1) get the fix message. A continued agent already
+has its standing rules and project rules, so a message repeats only what's new.
 
 `<agent-dir>` is `<scratchpad>/<name>/`, one per spawn. `<name>` is the agent's letter
 (`A`, `G1`, `E-light`, `E-publish`); agent C runs at several steps, so it adds the step:
-`C-critique`, `C-refactor`, `C-audit`, `C-full`, `C-review`, `C-manual`, `C-ci`,
-`C-artifacts`, `C-verify`. Just before spawning: `mkdir -p <scratchpad> && mkdir <agent-dir>`. If it
-exists, it belongs to an earlier spawn: use `<name>-2`, then `-3`. An agent continued with
-`SendMessage` keeps its folder.
+`C-full`, `C-manual`, `C-ci`, `C-artifacts`, `C-verify`, and `C-critique`, `C-refactor`,
+`C-audit`, `C-review` when it stands in for a finder that can't be continued. Just before
+spawning: `mkdir -p <scratchpad> && mkdir <agent-dir>`. If it exists, it belongs to an
+earlier spawn: use `<name>-2`, then `-3`. An agent continued with `SendMessage` keeps its
+folder.
 
 ## A. Apply agent
 
-`subagent_type: "general-purpose"`
+`subagent_type: "general-purpose"`. The builder: continued with `SendMessage` for
+Overdrive and Polish (the H and I messages), so this prompt says nothing about those steps.
 
 ```
 <implement>
@@ -129,12 +143,17 @@ shared with the `hindsight-refactor` skill. Here:
 - "earlier passes": the critique and overdrive tallies.
 - `<base>`, `<rules>`, `<log>` and `<diff>`: the config's values and that file's defaults.
 
+That prompt says the agent never edits. That holds for the review. After triage, the
+orchestrator continues the agent with the fix message, which lifts the rule for the
+accepted findings only.
+
 ## C. Fix agent
 
-`subagent_type: "general-purpose"`. Used for accepted critique findings, accepted refactor
-findings, accepted design findings, accepted review findings, full-suite failures,
-manual-test failures, artifact updates (`C-artifacts`) and verification runs (`C-verify`).
-Give it only what was accepted.
+`subagent_type: "general-purpose"`. Used for work no finder found: full-suite failures,
+CI failures, manual-test failures, artifact updates (`C-artifacts`) and verification runs
+(`C-verify`). It also takes accepted critique, refactor, design or review findings when
+their finder can't be continued (SKILL.md "Triage and fixes"); otherwise the finder fixes
+them, with the fix message. Give it only what was accepted.
 
 ```
 On branch `<change>` in <repo>, apply exactly these accepted
@@ -147,6 +166,28 @@ Project rules:
 <if pre-existing: Already failing before this change, not yours to fix; a run whose only
 failures are these passes: <the state file's pre-existing specs, flaky ones left out>.>
 
+<fix-rules>
+
+<standing-rules>
+
+<removed-names>
+
+<structural-moves>
+
+<artifact-rules>
+
+Report (≤250 words):
+<fix-report>
+<report-lines>
+```
+
+## Fix rules
+
+The rules for any agent that applies accepted items: agent C, or a finder continued with
+the fix message. `<fix-report>` is the report body at the end of this section. Both prompts
+use it.
+
+```
 Rules:
 - Review findings and items marked [BUG]: confirm each bug before fixing it. If you
   can't, don't change code for it; report it as UNCONFIRMED.
@@ -170,16 +211,11 @@ Rules:
   the command and the result as printed, plus DENIED and LEFTOVERS.>
 - Don't tick or untick tasks in <tasks>; the orchestrator does.
 - Don't commit. Finish with `<lint>` and `<test>`; both must pass.
+```
 
-<standing-rules>
+`<fix-report>`:
 
-<removed-names>
-
-<structural-moves>
-
-<artifact-rules>
-
-Report (≤250 words):
+```
 APPLIED: <item numbers, one line each on what changed>
 UNCONFIRMED / SKIPPED / NOT OURS: <item numbers and why>
 TESTS: <item number and its regression test, or why it has none>
@@ -187,12 +223,49 @@ CHECKS: <item number: result of its Risk check, with the numbers, or "not run" a
 DEVIATIONS: <as in the change docs rules>, or "none"
 FILES: <changed paths>
 GATE: lint <pass/fail>, unit <pass/fail> (paste only failures)
+```
+
+## Fix message
+
+Sent with `SendMessage` to the finder after triage: B (refactor), G1 (critique), F (design
+audit) or D (code review). It has its standing rules already. It needs the fix rules, and
+the blocks its own prompt didn't have.
+
+```
+Your findings are triaged. Until now you reported without editing. For the accepted
+items below, and only for them, that rule is lifted: apply exactly these, and nothing
+else except the artifact updates they call for. You've already read this code and worked
+out why each one is wrong, so start from that rather than reading it all again.
+<if D: The review is finished. Don't invoke code-review again, and don't review further.>
+<if F or G1: Don't run the audit or critique again. If checking a fix needs the running
+app, start `<ui.run>` as you did before, and stop it before you report.>
+<if F or G1: Still don't write PRODUCT.md, <ui.design_doc>, impeccable config or critique
+snapshots.>
+
+<accepted items, verbatim from your report, with their Risk: lines; only the accepted part
+of a split finding; for G1, any accepted G2 detector hit, verbatim, marked "detector">
+
+<if D: Project rules:
+<rules>>
+<if pre-existing: Already failing before this change, not yours to fix; a run whose only
+failures are these passes: <the state file's pre-existing specs, flaky ones left out>.>
+
+<fix-rules>
+
+<if not B: <removed-names>>
+
+<if B: <structural-moves>>
+
+<artifact-rules>
+
+Report (≤250 words):
+<fix-report>
 <report-lines>
 ```
 
 ## D. Review agent
 
-`subagent_type: "general-purpose"`
+`subagent_type: "general-purpose"`. Continued with the fix message after triage.
 
 ```
 Review PR #<n> (branch `<change>`) in <repo>.
@@ -463,13 +536,13 @@ HANDBACK: <full: plat id — why the user has to run it, one per line, or "none"
 
 ## F. Design audit agent
 
-`subagent_type: "general-purpose"`
+`subagent_type: "general-purpose"`. Continued with the fix message after triage.
 
 ```
 Audit, without editing, the UI changes in the change `<change>` on
 branch `<change>` in <repo>. Don't edit files or commit, and
 don't write PRODUCT.md, <ui.design_doc> or impeccable config. Report findings only.
-Another agent applies the ones that are accepted.
+The ones that are accepted are applied later.
 
 Changed UI paths:
 <output of `git diff --name-only <base>...HEAD -- <ui.paths>`>
@@ -502,7 +575,7 @@ If there's nothing worth changing, say so in one line.
 ## G1. Critique design-review agent
 
 `subagent_type: "general-purpose"`. Spawned in the same message as G2; the two must not
-see each other's output.
+see each other's output. Continued with the fix message after triage. G2 only reports.
 
 ```
 Run Assessment A (design review) of an impeccable critique, without editing, on
@@ -572,15 +645,40 @@ OUTSIDE DIFF: <count by rule>
 <report-lines>
 ```
 
-## H. Overdrive agent
+## Standalone preamble (H and I)
 
-`subagent_type: "general-purpose"`. Two phases: this prompt proposes; the orchestrator
-resumes the same agent with `SendMessage` to build.
+Normally the H and I messages go to the builder with `SendMessage` (SKILL.md step 2). When
+there's no builder to continue, spawn a fresh agent (`subagent_type: "general-purpose"`,
+letter H or I) with this preamble, then the step's message, in one prompt. That agent is
+the builder for the steps after it.
 
 ```
-Run impeccable overdrive on the UI changes in the change
-`<change>`, branch `<change>`, in <repo>. Don't commit, and don't write PRODUCT.md,
-<ui.design_doc> or impeccable config.
+You're working on the change `<change>`, branch `<change>`, in <repo>. Its code is
+already committed on the branch. Read <plan-docs> for what it does, and
+`git diff <base>...HEAD` for how. Don't commit.
+
+Project rules:
+<rules>
+
+You can't talk to the user. Where a skill you follow says to ask, stop and report instead.
+You may be continued with more instructions.
+
+<standing-rules>
+
+<artifact-rules>
+```
+
+## H. Overdrive
+
+Two phases, both sent to the same agent: the builder, or a fresh agent H that gets the
+standalone preamble first. Phase 1 proposes. The orchestrator asks the user, then sends the
+pick in phase 2.
+
+Phase 1:
+
+```
+Next step: impeccable overdrive on the UI changes in this change. Don't commit, and
+don't write PRODUCT.md, <ui.design_doc> or impeccable config.
 
 Changed UI paths:
 <output of `git diff --name-only <base>...HEAD -- <ui.paths>`>
@@ -591,17 +689,12 @@ component>`. Read <plan-docs> for what the UI is for<if ui.design_doc: , <ui.des
 for the visual system><if ui.copy_guide: , and <ui.copy_guide> for the product's
 character>. Fit the direction to that character: for a tool people use for hours,
 "extraordinary" usually means how it feels (instant, fluid, exact), not spectacle.
-
-Project rules:
-<rules>
 <if pre-existing: Already failing before this change, not yours to fix; a run whose only
 failures are these passes: <the state file's pre-existing specs, flaky ones left out>.>
 
 You can't talk to the user. Overdrive's "Propose Before Building" step is yours to
 do now, but instead of asking, STOP after proposing and report. Don't edit files in
-this phase. You'll be resumed with the user's pick.
-
-<standing-rules>
+this phase. You'll be sent the user's pick.
 
 Phase 1 report (≤300 words):
 DIRECTIONS:
@@ -609,16 +702,19 @@ DIRECTIONS:
    Technique: <APIs/approach>   Cost: <performance, complexity, reduced-motion path>
 FIT: <one line per direction on how it fits the product>
 <report-lines>
+```
 
-When resumed with a pick, build only that direction, only on the change's surfaces.
-Respect prefers-reduced-motion and the design doc's tokens. Add the direction to
-<decisions-doc> and a task for building it to <tasks>, ticked only
-if you saw it work after your last edit (else unticked, and say why). Verify it in the
-running app: start `<ui.run>` in the background and screenshot into <agent-dir>
-as <ui.view> describes, at most two fix rounds, then stop the app. Finish with
-`<lint>` and `<test>`.
+Phase 2, on a pick (on `None`, send nothing):
 
-<artifact-rules>
+```
+The user picked: <direction name, and any note they added>.
+
+Build only that direction, only on the change's surfaces. Respect
+prefers-reduced-motion and the design doc's tokens. Add the direction to
+<decisions-doc> and a task for building it to <tasks>, ticked only if you saw it work
+after your last edit (else unticked, and say why). Verify it in the running app: start
+`<ui.run>` in the background and screenshot into <agent-dir> as <ui.view> describes, at
+most two fix rounds, then stop the app. Finish with `<lint>` and `<test>`.
 
 Phase 2 report (≤200 words):
 BUILT: <what, one line>
@@ -629,14 +725,18 @@ GATE: lint <pass/fail>, unit <pass/fail> (paste only failures)
 <report-lines>
 ```
 
-## I. Polish agent
+## I. Polish
 
-`subagent_type: "general-purpose"`
+Sent to the builder, or to a fresh agent I after the standalone preamble.
 
 ```
-Run impeccable polish on the UI changes in the change `<change>`,
-branch `<change>`, in <repo>. Edit, but don't commit, and don't write PRODUCT.md,
-<ui.design_doc> or impeccable config.
+Next step: impeccable polish on the UI changes in this change. Edit, but don't commit,
+and don't write PRODUCT.md, <ui.design_doc> or impeccable config.
+
+<if continuing the builder: Since your last turn, other agents changed the branch in
+these commits:
+<git log --oneline <the builder's last commit>..HEAD>
+Re-read what they touched before you polish. Their changes were reviewed and stay.>
 
 Changed UI paths:
 <output of `git diff --name-only <base>...HEAD -- <ui.paths>`>
@@ -648,9 +748,6 @@ behavior. Edit only the files listed above. If something needs a redesign, a
 change to another file, or a copy change that alters meaning, don't make it;
 report it. <if ui.design_doc: <ui.design_doc> is the visual source of truth.> <if
 ui.copy_guide: New UI strings follow <ui.copy_guide>.>
-
-Project rules:
-<rules>
 <if pre-existing: Already failing before this change, not yours to fix; a run whose only
 failures are these passes: <the state file's pre-existing specs, flaky ones left out>.>
 
@@ -658,10 +755,6 @@ failures are these passes: <the state file's pre-existing specs, flaky ones left
 and screenshot into <agent-dir> as <ui.view> describes; one inspection round, one fix
 batch, at most one confirming round, then stop the app. You can't talk to the user:
 where polish says to ask, report it instead. Finish with `<lint>` and `<test>`.
-
-<standing-rules>
-
-<artifact-rules>
 
 Report (≤250 words):
 EDITS: <file>:<line>: <what changed and why, one line each>
@@ -702,7 +795,9 @@ Two yeses or it's dropped.
   - Detector hits G2 marked as false positives.
 
 The agent's P0–P3 is input, not a verdict: a P1 that's taste or an unlikely edge case is
-still dropped. Expect to accept two or three findings at most; accepting more usually
+still dropped. When a call depends on the code (whether users can reach the state, whether
+it's in the diff), read the hunk behind it as SKILL.md "Triage and fixes" says, rather
+than guessing from the report. Expect to accept two or three findings at most; accepting more usually
 means the bar slipped.
 
 ---
@@ -722,7 +817,8 @@ Accept a finding when the diff introduced it and it breaks a written rule:
   to redesign beyond the plan's scope.
 
 The agent's P0–P3 is input, not a verdict. If a finding cites no rule from the design
-doc, WCAG, the copy guide or the project rules, drop it.
+doc, WCAG, the copy guide or the project rules, drop it. When its `In diff:` looks wrong, or
+the fix depends on what the code does, read the hunk (SKILL.md "Triage and fixes").
 
 ## Rubric: review findings
 
@@ -746,5 +842,6 @@ the user straight away if it's critical); or <decisions-doc> puts it out of scop
 
 **Drop**: style, naming, readability, missing tests for code that's otherwise correct,
 PLAUSIBLE findings whose failure scenario is vague, and findings settled in steps 2a–3b.
-A PLAUSIBLE finding with a severe, concrete scenario goes to the fix agent marked
-"confirm first".
+For a PLAUSIBLE finding with a severe, concrete scenario, read the hunk first (SKILL.md
+"Triage and fixes"). If that settles it, accept or drop it. If not, it goes to the fix
+agent marked "confirm first".
