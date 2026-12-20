@@ -1,7 +1,8 @@
 # Framework: none
 
-No spec framework. The change comes from a GitHub issue, a plan file in the repo or a
-description, and the ship works from a **brief**: a short file you write that gives the
+Any change that isn't an existing OpenSpec change, in any project. It comes from a GitHub
+issue, a plan file in the repo, a prompt or the conversation, and the ship works from a
+**brief**: a short file you write that gives the
 agents the goal, the decisions and a task list to tick.
 
 ## Prerequisites
@@ -18,10 +19,14 @@ The user names one of these:
   its title in kebab case (`142-export-settings`).
 - **Plan file**: a Markdown file in the repo. `<change>` is its name without the
   extension, in kebab case.
-- **Description**: what the user says in the conversation. `<change>` is a 3–5 word kebab
-  slug you propose with the brief.
+- **Description**: what the user says when they invoke the ship. `<change>` is a 3–5 word
+  kebab slug you propose with the brief.
+- **The conversation**: they named nothing, but the conversation so far settles what to
+  build (a feature discussed, a bug diagnosed, a plan agreed). Draft the brief from it.
+  `<change>` is a 3–5 word kebab slug you propose with the brief.
 
-If they named nothing, ask which they mean. If the branch `<change>` already exists, it's
+If they named nothing and the conversation settles nothing, ask which they mean. Don't
+create an issue, a plan file or an OpenSpec change to fill the gap: the brief is the plan. If the branch `<change>` already exists, it's
 this change (a resume), not a name clash.
 
 ### The brief
@@ -33,16 +38,18 @@ get their OK; they're the only one who can change the goal. On a resume, read it
 ```markdown
 # <plain-English title>
 
-Source: issue #<n> (<url>) | plan file `<path>` | described by the user, <date>
+Source: issue #<n> (<url>) | plan file `<path>` | described by the user, <date> | from the conversation, <date>
 
 ## Goal
 
 <The issue body or the user's words, verbatim. For a plan file: "See `<path>`." and its
-goal in a sentence or two.>
+goal in a sentence or two. From the conversation: the goal as it was settled there, in the
+user's words where they gave them.>
 
 ## Decisions
 
-<Decisions the source already makes, one line each, or "none recorded". For a plan file
+<Decisions the source already makes, one line each, or "none recorded". From the
+conversation: what was decided and what was ruled out, with the reason. For a plan file
 these stay in the file: write "See `<path>`.">
 
 ## Tasks
@@ -86,7 +93,7 @@ The opening line, by source:
 ```
 Closes #<n>.
 Implements the plan in `<path>`.
-Implements: <the user's description, in one sentence>.
+Implements: <the user's description, or the goal settled in the conversation, in one sentence>.
 ```
 
 The brief is local, so reviewers can't see it. Add a `**Deviations:**` line after

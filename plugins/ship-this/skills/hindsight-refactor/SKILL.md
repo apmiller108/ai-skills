@@ -18,8 +18,8 @@ Files this skill uses:
 - `references/triage.md`: what to accept, defer and drop, and what the user decides.
 - `${CLAUDE_SKILL_DIR}/../../shared/agent-blocks.md`: the blocks that prompt pastes in, and
   three you follow yourself in step 5.
-- `<adapter>`: `${CLAUDE_SKILL_DIR}/../../shared/frameworks/<framework>.md`, for the
-  project's framework (step 0). It says what a planned change is, its `<plan-docs>` and
+- `<adapter>`: `${CLAUDE_SKILL_DIR}/../../shared/frameworks/<framework>.md`: `openspec`
+  when the target is an OpenSpec change, `none` for anything else (step 1). It says what a planned change is, its `<plan-docs>` and
   `<doc-exclude>`, and the `<artifact-rules>` you follow in step 5.
 - `${CLAUDE_SKILL_DIR}/../../shared/follow-ups.md`: what a follow-up records, and how to
   offer to file them. Read it once there is one.

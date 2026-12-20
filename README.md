@@ -4,7 +4,7 @@ A Claude Code plugin marketplace.
 
 | Plugin | Skills | What it does |
 |---|---|---|
-| [`ship-this`](plugins/ship-this) | `ship-this`, `hindsight-refactor`, `verification-plan` | Takes a planned change (an [OpenSpec](https://github.com/Fission-AI/OpenSpec) change, a GitHub issue, a plan file or a description) to a merged PR, reviews finished work with hindsight, and writes risk-based manual test plans as an interactive runner. |
+| [`ship-this`](plugins/ship-this) | `ship-this`, `hindsight-refactor`, `verification-plan` | Takes a planned change (an [OpenSpec](https://github.com/Fission-AI/OpenSpec) change, a GitHub issue, a plan file, a prompt or the conversation, no formal proposal needed) to a merged PR, reviews finished work with hindsight, and writes risk-based manual test plans as an interactive runner. |
 
 ## Install
 
@@ -32,9 +32,9 @@ plugins/ship-this/
 ├── tests/ship-status.test.tsx           its tests (`claude plugin test plugins/ship-this`)
 ├── shared/agent-blocks.md               standing rules and report lines for agent prompts
 ├── shared/follow-ups.md                 what a follow-up records, and how they get filed
-├── shared/frameworks/                   one adapter per planning framework, picked by `framework`
+├── shared/frameworks/                   one adapter per planning framework, picked per change
 │   ├── openspec.md                      OpenSpec: openspec/changes/, apply and archive skills
-│   └── none.md                          an issue, a plan file or a description, via a local brief
+│   └── none.md                          an issue, a plan file, a prompt or the conversation, via a local brief
 └── skills/
     ├── ship-this/
     │   ├── SKILL.md                     the orchestrator: menu, steps 0–7, commits, state file
@@ -110,13 +110,16 @@ flowchart LR
 
 ### What it ships
 
-The config's `framework` key says how the project plans its changes:
+Each ship picks its adapter from what you give it, whatever the config's `framework` key
+says (that key only says whether the project has OpenSpec changes). It never creates a
+proposal, issue or plan file just to have something to ship:
 
-- **`openspec`**: the change is a folder under `openspec/changes/`. Agent A implements it
+- **`openspec`**: an existing folder under `openspec/changes/`. Agent A implements it
   with `openspec-apply-change`, and step 7 archives it with `openspec-archive-change`
   before the merge.
-- **`none`**: the change is a GitHub issue (`#142`), a plan file in the repo, or a
-  description you give. The ship writes a short **brief** (goal, decisions, a task list) to
+- **`none`**: anything else: a GitHub issue (`#142`), a plan file in the repo, a prompt,
+  or, if you name nothing, the change the conversation has been discussing. This works in
+  an OpenSpec repo too. The ship writes a short **brief** (goal, decisions, a task list) to
   `.git/ship-this/<change>.brief.md` and shows it to you before it starts. Agents work from
   the brief and tick its tasks, the PR closes the issue, and there's nothing to archive.
 

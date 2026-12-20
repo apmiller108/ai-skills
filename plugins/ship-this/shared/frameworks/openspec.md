@@ -11,9 +11,11 @@ the user to run `openspec init` (or `openspec update`).
 
 ## The change
 
-`<change>` is a directory under `openspec/changes/` (not `archive/`). If the user didn't
-name one, run `openspec list --json`: use the only active change if there is one, otherwise
-ask.
+`<change>` is a directory under `openspec/changes/` (not `archive/`) that already exists.
+This adapter is only for that: an issue, a plan file, a prompt or the conversation goes
+through `none.md` and its brief, in an OpenSpec project too. Never create a change to have
+one to ship. If the user named nothing and the conversation doesn't settle what to build,
+run `openspec list --json`: use the only active change if there is one, otherwise ask.
 
 | Name | Value |
 |---|---|

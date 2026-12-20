@@ -1,6 +1,6 @@
 ---
 name: ship-this
-description: Take a planned change from plan to merged PR. The plan is an OpenSpec change, a GitHub issue, a plan file or a description, depending on the project's `framework` setting. It opens with a menu where the user toggles the pipeline steps (implement, overdrive, UX critique, refactor, polish, design audit, code review) and picks the manual test plan (full interactive runner, light PR checklist, or none); the specs run automatically after every step that changes code. Then it branches off the base branch, runs the chosen steps, opens the PR, delivers the chosen manual test plan (an agent runs the cases it can, if the user wants) and reads its results back, and finishes and merges once they pass. Heavy phases run in subagents so the main context stays small. Use this whenever the user wants to "ship", "ship this", "apply and PR", "implement and open a PR for", or "take through to merge" a change, issue or plan, or names a change from `openspec/changes/` or an issue and wants it built end to end, even if they don't say "ship". Also use it to resume a change already partway through this flow (branch exists, PR open, waiting on manual testing).
+description: Take a planned change from plan to merged PR. The plan is whatever the user gives: an OpenSpec change, a GitHub issue, a plan file, a prompt, or the change the conversation has been discussing; no formal proposal is needed, even in an OpenSpec repo. It opens with a menu where the user toggles the pipeline steps (implement, overdrive, UX critique, refactor, polish, design audit, code review) and picks the manual test plan (full interactive runner, light PR checklist, or none); the specs run automatically after every step that changes code. Then it branches off the base branch, runs the chosen steps, opens the PR, delivers the chosen manual test plan (an agent runs the cases it can, if the user wants) and reads its results back, and finishes and merges once they pass. Heavy phases run in subagents so the main context stays small. Use this whenever the user wants to "ship", "ship this", "apply and PR", "implement and open a PR for", or "take through to merge" a change, issue or plan, or names a change from `openspec/changes/` or an issue and wants it built end to end, even if they don't say "ship". Also use it to resume a change already partway through this flow (branch exists, PR open, waiting on manual testing).
 ---
 
 # Ship this
@@ -58,9 +58,11 @@ draft it as described in `references/config.md` and get the user's OK before goi
 Below, `<lint>`, `<test>`, `<full>`, `<base>`, `<ui.paths>` and so on mean the values from
 that file, and `<rules>` is its `rules` block, pasted into every agent prompt.
 
-**Framework.** The config's `framework` says how the project plans its changes: `openspec`,
-or `none` for a GitHub issue, a plan file or a description. `<adapter>` is
-`${CLAUDE_SKILL_DIR}/../../shared/frameworks/<framework>.md`. Its names (`<change>`,
+**Framework.** The adapter is picked per change, from what the user gives (see Inputs),
+not from the config alone: `openspec` for an existing OpenSpec change, `none` for anything
+else. The config's `framework` only says whether OpenSpec changes exist in this project.
+`<adapter>` is `${CLAUDE_SKILL_DIR}/../../shared/frameworks/<framework>.md` for the
+framework picked. Its names (`<change>`,
 `<plan-docs>`, `<decisions-doc>`, `<tasks>`, `<own-files>`, `<doc-exclude>`, `<plan-kind>`)
 and sections (Prerequisites, Starting, PR body, Finish, and the `<implement>` and
 `<artifact-rules>` blocks) are used below without saying where they come from.
@@ -88,7 +90,7 @@ didn't create.
 
 **Prerequisites.** Check these once per run and record what's missing in the state file:
 
-- The adapter's Prerequisites.
+- The adapter's Prerequisites, once Inputs has picked it.
 - `gh` authenticated (`gh auth status`). Required.
 - **impeccable** (optional). Find its skill directory:
 
@@ -119,8 +121,27 @@ share is at the plugin root. Only you read these, so they aren't recorded:
 
 ## Inputs
 
-The change, as the adapter's "The change" says. Whatever the framework, `<change>` is a
-slug, and the branch has the same name.
+The plan can come from any of these, whatever the config's `framework` says:
+
+- **An OpenSpec change**: the user names a folder under `openspec/changes/`. Use the
+  `openspec` adapter.
+- **An issue, a plan file or a prompt**: the user names a GitHub issue, a Markdown file, or
+  says what to build in the invocation. Use the `none` adapter, which writes a brief.
+- **The conversation**: the user names nothing, and the conversation so far settles what to
+  build (a feature discussed, a bug diagnosed, a plan agreed). Use the `none` adapter and
+  draft the brief from the conversation. This comes before looking for an OpenSpec change:
+  a change discussed here is the one they mean, even if `openspec list` shows one.
+- **Nothing to go on**: no name and nothing settled in the conversation. In an OpenSpec
+  project, `openspec list --json`: use the only active change if there is one. Otherwise
+  ask.
+
+**Never create a plan in order to ship.** Don't make an OpenSpec change or proposal (no
+`openspec new`, no propose skill), a GitHub issue or a plan file because the project uses
+a framework or because nothing formal exists. The brief is the plan for anything that isn't
+already an OpenSpec change. Make a formal one only if the user asks for it.
+
+Record the framework picked as `framework:` in the state file; a resume reads it from there.
+Whatever the framework, `<change>` is a slug, and the branch has the same name.
 
 ## Resuming
 
@@ -129,6 +150,7 @@ state file at `$(git rev-parse --git-dir)/ship-this/<change>.md`. It lives insid
 `.git`, so it's local and never committed. Update it at the end of every step:
 
 ```markdown
+framework: none       # the adapter picked in Inputs: openspec | none
 step: 4-pr            # last step completed: 1-branch, 2-apply, 2a-overdrive, 2b-critique, 3-refactor, 3a-polish, 3b-design … 7-merged
 pipeline: implement, overdrive, critique, refactor, polish, audit, review   # the steps the user chose
 manual-plan: full     # full | light | none

@@ -36,8 +36,9 @@ If the repo has `.claude/ship-this.yaml`, read its `manual_test` section (platfo
 how to build on each, where logs live, `plan_dir`, `runner`, when a production build is
 needed),
 its `rules`, its `safety` and its `framework`. `<adapter>` is
-`${CLAUDE_SKILL_DIR}/../../shared/frameworks/<framework>.md`; without the key, `framework`
-is `openspec` if the repo has an `openspec/` folder, otherwise `none`. Use them as the
+`${CLAUDE_SKILL_DIR}/../../shared/frameworks/<framework>.md`, picked by the target:
+`openspec` for an OpenSpec change, `none` for anything else (an issue, a plan file, a
+branch, a description), whatever the config's `framework` says. Use them as the
 defaults below. Without the file, `plan_dir` is `docs/verification`, and you ask the user
 about platforms at the checkpoint.
 

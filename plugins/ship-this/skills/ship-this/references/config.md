@@ -55,7 +55,9 @@ that doesn't apply. A missing `ui` hides the UI review steps; a missing `manual_
 limits the manual test choice to Light and None.
 
 ```yaml
-framework: openspec       # openspec | none (an issue, a plan file or a description)
+framework: openspec       # openspec | none: whether this project has OpenSpec changes.
+                          # Each ship still picks its adapter from what the user gives:
+                          # an issue, plan file, prompt or the conversation uses `none`.
                           # Default: openspec if the repo has an openspec/ folder, else none
 base: main                # branch PRs target. Default: main
 merge: merge              # merge | squash | rebase. Default: the repo's only allowed method, else ask
@@ -132,7 +134,7 @@ commits:
 
 | Key | Used by |
 |---|---|
-| `framework` | which adapter in `shared/frameworks/` every skill reads: where the plan and tasks live, how agent A starts, what step 7 finishes with |
+| `framework` | whether OpenSpec changes exist here. The adapter in `shared/frameworks/` is picked per change (SKILL.md Inputs): `openspec` for an OpenSpec change, `none` otherwise. It says where the plan and tasks live, how agent A starts, what step 7 finishes with |
 | `commands.lint`, `commands.test` | every spec gate; every agent that edits; `hindsight-refactor`'s edits |
 | `commands.test_paths`, `commands.full_specs` | `<paths>` and `<specs>` become the spec files: agent A (`test_paths`), and the baseline check on a failing gate. Without them the whole suite runs |
 | `safety` | pasted into every agent prompt (in `<standing-rules>`); the orchestrator's own gates and app runs; the steps agents E and E-light and `verification-plan` write for the user; `hindsight-refactor`'s review and gate |
